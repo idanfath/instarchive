@@ -54,7 +54,7 @@ NOT like this:
 
 ### 2. Add to Viewer
 
-Move your unzipped folder into the `../profiles/` (yes, outside the project directory). You can add multiple folders for different accounts or different backup dates.
+Move your unzipped folder into the `./profiles/` (yes, outside the project directory). You can add multiple folders for different accounts or different backup dates.
 
 ### 3. Run the App
 
