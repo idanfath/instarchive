@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Redirecting...</title>
+    <script>
+        // Redirect to dist folder with an explicit trailing slash.
+        // This ensures relative paths inside dist/index.html resolve to dist/assets/
+        // instead of the root assets/ folder.
+        window.location.href = window.location.pathname.replace(/\/$/, "") + "/dist/";
+    </script>
+</head>
+<body>
+    <p>Redirecting to <a href="dist/">Instagram Archive Viewer</a>...</p>
+</body>
+</html>

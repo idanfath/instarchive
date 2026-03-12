@@ -1,0 +1,79 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --ig-bg: #ffffff;
+  --ig-sidebar: #ffffff;
+  --ig-border: #dbdbdb;
+  --ig-text-primary: #000000;
+  --ig-text-secondary: #737373;
+  --ig-link: #0095f6;
+  --ig-primary: #0095f6;
+  --ig-hover: #f2f2f2;
+  
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  color-scheme: light dark;
+}
+
+.dark {
+  --ig-bg: #000000;
+  --ig-sidebar: #000000;
+  --ig-border: #262626;
+  --ig-text-primary: #f5f5f5;
+  --ig-text-secondary: #a8a8a8;
+  --ig-link: #0095f6;
+  --ig-primary: #0095f6;
+  --ig-hover: #1a1a1a;
+  color-scheme: dark;
+}
+
+body {
+  background-color: var(--ig-bg);
+  color: var(--ig-text-primary);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Custom classes using CSS variables */
+.bg-ig-bg { background-color: var(--ig-bg); }
+.bg-ig-sidebar { background-color: var(--ig-sidebar); }
+.bg-ig-hover { background-color: var(--ig-hover); }
+.bg-ig-link { background-color: var(--ig-link); }
+.bg-ig-primary { background-color: var(--ig-primary); }
+
+.border-ig-border { border-color: var(--ig-border); }
+.border-ig-primary { border-color: var(--ig-primary); }
+
+.text-ig-text-primary { color: var(--ig-text-primary); }
+.text-ig-text-secondary { color: var(--ig-text-secondary); }
+.text-ig-link { color: var(--ig-link); }
+.text-ig-primary { color: var(--ig-primary); }
+
+.divide-ig-border > * + * { border-color: var(--ig-border); }
+
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--ig-border);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ig-text-secondary);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
