@@ -35,6 +35,11 @@ h2,
 p {
   margin: 0;
 }
+@media (min-width: 851px) {
+  html {
+    scrollbar-gutter: stable;
+  }
+}
 body {
   background: var(--bg);
   color: var(--fg);
@@ -132,7 +137,7 @@ p {
   padding: 0 16px;
   z-index: 5;
   background: var(--bg);
-  overflow: auto;
+  overflow: hidden;
 }
 .brand {
   min-height: 94px;
@@ -146,6 +151,8 @@ p {
   margin-left: -5px;
 }
 nav {
+  overflow-y: auto;
+  scrollbar-width: thin;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -157,6 +164,7 @@ nav a,
   gap: 15px;
   border-radius: 12px;
   min-height: 48px;
+  flex-shrink: 0;
   font-size: 16px;
 }
 nav a:hover,
@@ -178,7 +186,7 @@ nav [aria-current] svg {
 }
 .bottom {
   margin-top: auto;
-  padding: 24px 0 17px;
+  padding: 12px 0 14px;
 }
 .bottom button {
   width: 100%;
@@ -201,14 +209,24 @@ nav [aria-current] svg {
   white-space: nowrap;
   display: block;
 }
+.account:has(select:disabled) svg {
+  visibility: hidden;
+}
+.account select:disabled {
+  cursor: default;
+}
 .account svg {
   margin-left: auto;
 }
 .account select {
   position: absolute;
   inset: 0;
-  opacity: 0;
+  color: transparent;
+  border: 0;
+  background: transparent;
+  appearance: none;
   width: 100%;
+  height: 100%;
 }
 .avatar {
   display: grid;
@@ -250,29 +268,160 @@ select,
 .primary,
 #lookupForm input {
   border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 9px 13px;
+  border-radius: 12px;
+  padding: 10px 14px;
   font-size: 14px;
   max-width: 100%;
   min-width: 0;
   background: var(--bg);
 }
+
 .picker {
-  padding: 0 12px;
-  gap: 7px;
+  position: relative;
+  padding: 0;
+  border: none;
   color: var(--fg);
 }
-.picker select {
-  border: none;
-  padding: 9px 0;
-  background: transparent;
-  max-width: 215px;
+.picker > svg {
+  position: absolute;
+  left: 13px;
+  color: var(--muted);
+  z-index: 1;
 }
-option {
-  background: var(--bg);
+.picker select {
+  padding-left: 39px;
+  max-width: min(240px, 45vw);
+}
+select {
+  min-height: 42px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+select:not(#account):enabled:hover {
+  border-color: color-mix(in srgb, var(--muted) 50%, var(--line));
 }
 .snapshot {
   margin-left: auto;
+}
+.snapshot select:disabled {
+  appearance: none;
+  cursor: default;
+  background: none;
+  color: var(--muted);
+  border: none;
+  padding-right: 0;
+  opacity: 1;
+}
+option {
+  background: var(--bg);
+  color: var(--fg);
+}
+@supports (appearance: base-select) {
+  select,
+  select::picker(select),
+  .account select {
+    appearance: base-select;
+  }
+  select {
+    gap: 14px;
+    align-items: center;
+    padding-block: 9px;
+  }
+  select button {
+    min-width: 0;
+    max-width: 100%;
+    display: block;
+    text-align: left;
+  }
+  selectedcontent {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  select::picker-icon {
+    content: "";
+    width: 7px;
+    height: 7px;
+    flex: none;
+    margin: 0 3px 3px auto;
+    border: solid var(--muted);
+    border-width: 0 1.6px 1.6px 0;
+    transform: rotate(45deg);
+  }
+  select:open::picker-icon {
+    transform: rotate(225deg);
+    margin: 3px 3px 0 auto;
+  }
+  #account::picker-icon,
+  select:disabled::picker-icon {
+    display: none;
+  }
+  select:open:not(#account) {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--soft);
+  }
+  select::picker(select) {
+    inset: auto;
+    margin: 6px 0;
+    top: anchor(bottom);
+    right: anchor(right);
+    position-try-fallbacks:
+      flip-block,
+      flip-inline,
+      flip-block flip-inline;
+    min-width: min(210px, 90vw);
+    width: max-content;
+    max-width: min(360px, calc(100vw - 24px));
+    max-height: min(365px, 48dvh);
+    padding: 5px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    border-radius: 16px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    box-shadow:
+      0 8px 26px #1111221c,
+      0 2px 5px #11112208;
+  }
+  #account::picker(select) {
+    left: anchor(left);
+    right: auto;
+  }
+  option {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    min-height: 42px;
+    line-height: 1.4;
+    white-space: normal;
+    font-size: 14px;
+    font-weight: 400;
+    overflow-wrap: anywhere;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+  option::checkmark {
+    order: 1;
+    color: var(--accent);
+    font-weight: bold;
+  }
+  option:is(:hover, :focus-visible) {
+    background: var(--wash);
+    outline: none;
+  }
+  option:checked {
+    background: var(--soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  option:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
 }
 .tabs {
   display: flex;
@@ -299,6 +448,19 @@ option {
   justify-content: space-between;
   margin: 20px 0;
   font-size: 14px;
+}
+.tools label {
+  min-width: 0;
+  max-width: 100%;
+}
+.changes .tools label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.changes > p {
+  max-width: 76ch;
 }
 .tools h2 {
   color: var(--fg);
@@ -468,15 +630,52 @@ input {
 #lookupForm:not([hidden]) {
   display: flex;
   gap: 10px;
-  margin: 14px 0 21px;
+  margin: 12px 0 20px;
 }
 #findForm select {
-  max-width: 34%;
+  max-width: 37%;
+  width: fit-content;
 }
 .primary {
   background: var(--fg);
   color: var(--bg);
-  padding-inline: 21px;
+  padding-inline: 22px;
+  font-weight: 600;
+}
+.primary:hover {
+  opacity: 0.85;
+}
+#results .record:first-child {
+  border-top: 1px solid var(--line);
+}
+.record small {
+  font-size: 13px;
+}
+.record strong {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.record small + strong {
+  margin-top: 4px;
+}
+.record.connection {
+  align-items: center;
+  gap: 14px;
+  padding: 14px 4px;
+}
+.connection .out {
+  margin: 0 8px 0 auto;
+}
+.connection .avatar {
+  background: var(--wash);
+  color: var(--fg);
+  font-size: 16px;
+  width: 44px;
+}
+.connection small {
+  display: block;
+  margin-top: 2px;
 }
 .record,
 .profile {
@@ -548,6 +747,23 @@ details p {
 progress {
   width: 100%;
   accent-color: var(--accent);
+  height: 9px;
+  border: 0;
+  border-radius: 9px;
+  overflow: hidden;
+  appearance: none;
+  background: var(--wash);
+}
+progress::-webkit-progress-bar {
+  background: var(--wash);
+}
+progress::-webkit-progress-value {
+  background: var(--accent);
+  border-radius: 9px;
+}
+progress::-moz-progress-bar {
+  background: var(--accent);
+  border-radius: 9px;
 }
 .inbox {
   height: calc(100dvh - 116px);
@@ -569,6 +785,13 @@ main:has(.messages) {
 }
 .chats {
   border-right: 1px solid var(--line);
+}
+.chattools .out {
+  margin: 12px 0 0;
+  font-size: 13px;
+}
+#people [hidden] {
+  display: none;
 }
 .chattools {
   padding: 16px;
@@ -607,6 +830,10 @@ main:has(.messages) {
   background: var(--line);
   width: 44px;
 }
+[data-theme="dark"] .chat .avatar {
+  background: var(--soft);
+  color: var(--accent);
+}
 .chat:nth-child(3n) .avatar {
   background: #e6ecff;
   color: #4c56ae;
@@ -622,12 +849,23 @@ main:has(.messages) {
 }
 .chat small {
   white-space: nowrap;
-  font-size: 11px;
+  font-size: 12px;
 }
 .threadtop {
   border-bottom: 1px solid var(--line);
   padding: 14px 20px;
   gap: 12px;
+}
+.threadtop button,
+.threadtop a {
+  height: 40px;
+  width: 40px;
+  border-radius: 50%;
+  justify-content: center;
+}
+.threadtop button:hover,
+.threadtop a:hover {
+  background: var(--wash);
 }
 .threadtop a {
   display: none;
@@ -655,8 +893,8 @@ main:has(.messages) {
 }
 .message small {
   display: block;
-  margin-bottom: 3px;
-  font-size: 11px;
+  margin-bottom: 4px;
+  font-size: 12px;
 }
 .bubble {
   border-radius: 19px;
@@ -700,6 +938,26 @@ main:has(.messages) {
   outline: 2px solid var(--accent);
   outline-offset: 4px;
   border-radius: 12px;
+}
+@media (max-height: 820px) {
+  .brand {
+    min-height: 76px;
+  }
+  nav {
+    gap: 2px;
+  }
+  nav a,
+  .bottom button {
+    min-height: 44px;
+    padding-block: 9px;
+  }
+  .bottom {
+    padding: 8px 0;
+  }
+  .account {
+    margin-top: 3px;
+    padding-block: 6px;
+  }
 }
 @media (max-width: 1100px) {
   :root {
@@ -758,14 +1016,16 @@ main:has(.messages) {
     font-size: 21px;
     letter-spacing: -0.7px;
   }
-  .snapshot {
-    padding: 0 3px;
-    border: none;
-    gap: 3px;
-  }
+
   .snapshot select {
     font-size: 12px;
-    max-width: 120px;
+    max-width: 135px;
+    padding: 8px 10px;
+    gap: 8px;
+  }
+  .snapshot select:disabled {
+    padding-left: 0;
+    min-width: 84px;
   }
   .snapshot svg {
     display: none;
@@ -828,6 +1088,17 @@ main:has(.messages) {
   .inbox:not(.reading) #thread,
   .reading .chats {
     display: none;
+  }
+  .threadtop button,
+  .threadtop a {
+    height: 40px;
+    width: 40px;
+    border-radius: 50%;
+    justify-content: center;
+  }
+  .threadtop button:hover,
+  .threadtop a:hover {
+    background: var(--wash);
   }
   .threadtop a {
     display: flex;

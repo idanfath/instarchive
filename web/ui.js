@@ -91,11 +91,14 @@ export const links = (row) =>
 export const pager = (data) =>
   `<div class="pager">${data.offset ? `<button data-offset="${Math.max(0, data.offset - 60)}">${icon("chevron-left", 17)} Newer</button>` : ""}${data.more ? `<button data-offset="${data.offset + 60}">Older ${icon("chevron-right", 17)}</button>` : ""}</div>`;
 export function rowHTML(r) {
-  let heading = r.title || r.chat || label(r.kind);
+  const heading = r.title || r.chat || label(r.kind);
+  if (r.section === "Connections" && !r.media.length) {
+    return `<article class="record connection">${avatar(heading)}<div><strong>${esc(heading)}</strong>${r.body ? `<p>${esc(r.body)}</p>` : ""}${r.stamp ? `<small>${date(r.stamp)}</small>` : ""}</div>${r.links.length ? `<a class="out" aria-label="Open profile for ${esc(heading)}" target="_blank" rel="noreferrer" href="${esc(r.links[0])}">${icon("arrow-up-right", 19)}</a>` : ""}</article>`;
+  }
   const jump = r.thread
     ? link("Messages", { thread: r.thread, jump: r.id, source: r.snapshot })
     : "";
-  return `<article class="record">${r.section === "Connections" ? avatar(heading) : ""}<div><small>${esc(r.chat || label(r.kind))} · ${date(r.stamp)} ${r.stamp ? time(r.stamp) : ""}</small><strong>${esc(heading)}</strong>${r.body ? `<p>${esc(r.body)}</p>` : ""}
+  return `<article class="record"><div><small>${esc(r.chat || label(r.kind))} · ${date(r.stamp)} ${r.stamp ? time(r.stamp) : ""}</small><strong>${esc(heading)}</strong>${r.body ? `<p>${esc(r.body)}</p>` : ""}
  ${links(r)}${jump ? `<a class="out" href="${esc(jump)}">View conversation ${icon("arrow-right", 15)}</a>` : ""}
  </div>${r.media.length ? `<button class="mini" data-open="${r.id}" aria-label="Open media">${asset(r.media[0], true)}</button>` : ""}</article>`;
 }

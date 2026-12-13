@@ -47,48 +47,68 @@ function theme() {
     localStorage.theme ||
     (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
 }
-function nav(route) {
-  const s = snapshot(),
-    dark = document.documentElement.dataset.theme === "dark";
+function setupNavigation() {
+  const s = snapshot();
   const accounts = [...new Set(state.catalog.map((a) => a.account))];
   $("#sidebar").innerHTML =
     `<a class="brand" href="#Gallery"><img src="/mark.svg" alt="" width="34" height="34">Instagram <span>Archive</span></a>
  <nav>${Object.entries(routes)
-   .map(
-     ([k, v]) =>
-       `<a href="#${k}" ${route === k ? 'aria-current="page"' : ""}>${icon(v, 22)}${names[k] || k}</a>`,
-   )
+   .map(([k, v]) => `<a href="#${k}">${icon(v, 22)}${names[k] || k}</a>`)
    .join("")}</nav>
- <div class="bottom"><button id="theme">${icon(dark ? "sun" : "moon")}${dark ? "Light" : "Dark"} mode</button>
+ <div class="bottom"><button id="theme"></button>
  <label class="account">${avatar(s.account)}<span>@${esc(s.account)}</span>${icon("chevrons-up-down", 16)}<select aria-label="Switch account" id="account">${options(
    accounts.map((a) => [a, "@" + a]),
    s.account,
  )}</select></label></div>`;
+  $("#account").disabled = accounts.length === 1;
   $("#account").onchange = (e) =>
     select(state.catalog.find((a) => a.account === e.target.value).id);
+  function themeButton() {
+    const dark = document.documentElement.dataset.theme === "dark";
+    $("#theme").innerHTML =
+      icon(dark ? "sun" : "moon") + (dark ? "Light" : "Dark") + " mode";
+  }
+  themeButton();
   $("#theme").onclick = () => {
-    localStorage.theme = dark ? "light" : "dark";
+    localStorage.theme =
+      document.documentElement.dataset.theme === "dark" ? "light" : "dark";
     theme();
-    nav(route);
+    themeButton();
   };
   $("#bar").innerHTML =
-    `<button id="menu" aria-label="Menu">${icon("menu", 25)}</button><h1>${names[route] || route}</h1>
- <label class="picker snapshot">${icon("history", 18)}<select aria-label="Snapshot" id="snapshot">${options(
-   state.catalog
-     .filter((a) => a.account === s.account)
-     .map((a) => [
-       a.id,
-       day(a.day) +
-         (state.catalog.some(
-           (b) => b.id !== a.id && b.account === s.account && a.day === b.day,
-         )
-           ? " · " + a.folder
-           : ""),
-     ]),
-   s.id,
- )}</select></label>`;
+    `<button id="menu" aria-label="Menu" aria-controls="sidebar" aria-expanded="false">${icon("menu", 25)}</button><h1></h1>
+ <label class="picker snapshot">${icon("history", 18)}<select aria-label="Snapshot" id="snapshot"></select></label>`;
   $("#snapshot").onchange = (e) => select(+e.target.value);
-  $("#menu").onclick = () => document.body.classList.toggle("open");
+  $("#menu").onclick = () =>
+    setDrawer(!document.body.classList.contains("open"));
+}
+function setDrawer(open) {
+  document.body.classList.toggle("open", open);
+  $("#menu").setAttribute("aria-expanded", String(open));
+}
+function snapshotOption(a) {
+  const duplicate = state.catalog.some(
+    (b) => b.id !== a.id && b.account === a.account && b.day === a.day,
+  );
+  return [a.id, day(a.day) + (duplicate ? " · " + a.folder : "")];
+}
+function syncAccount(s) {
+  $("#account").value = s.account;
+  $(".account .avatar").textContent = s.account[0].toUpperCase();
+  $(".account span:nth-child(2)").textContent = "@" + s.account;
+  $("#snapshot").innerHTML = options(
+    state.catalog.filter((a) => a.account === s.account).map(snapshotOption),
+    s.id,
+  );
+  $("#snapshot").disabled = $("#snapshot").length === 1;
+}
+function highlight(route) {
+  const current = $("nav [aria-current]");
+  const next = $('nav a[href="#' + route + '"]');
+  if (next === current) return;
+  current?.removeAttribute("aria-current");
+  next.setAttribute("aria-current", "page");
+  $("h1").textContent = names[route] || route;
 }
 async function records(route, args) {
   const search = route === "Search";
@@ -123,22 +143,32 @@ async function records(route, args) {
         ]),
       ]
     : groups.map((g) => [g.kind, label(g.kind) + " (" + num(g.total) + ")"]);
-  page.innerHTML =
-    profile +
-    `<form id="findForm"><label class="find">${icon("search", 19)}<input aria-label="Search records" type="search" value="${esc(q)}" placeholder="${search ? "Search messages, captions, people and activity" : "Search this list"}"></label>
- <select id="category" aria-label="Category">${options(filters, search ? section : kind)}</select><button class="primary">Search</button></form><div id="results"></div>`;
-  const submit = () => {
-    location.hash = link(route, {
-      [search ? "section" : "kind"]: $("#category").value,
-      q: $("#findForm input").value.trim(),
-    });
-  };
-  $("#findForm").onsubmit = (e) => {
-    e.preventDefault();
-    submit();
-  };
-  $("#category").onchange = submit;
-  if (search && !q) {
+  const data =
+    search && !q
+      ? null
+      : await api("items", { kind, section, q, offset: args.offset || 0 });
+  if (!$("#findForm") || page.dataset.list !== route) {
+    page.dataset.list = route;
+    page.innerHTML =
+      profile +
+      `<form id="findForm"><label class="find">${icon("search", 19)}<input aria-label="Search records" type="search" value="${esc(q)}" placeholder="${search ? "Search messages, captions, people and activity" : "Search this list"}"></label>
+ <select id="category" aria-label="Category"><button type="button"><selectedcontent></selectedcontent></button>${options(filters, search ? section : kind)}</select><button class="primary">Search</button></form><div id="results"></div>`;
+    const submit = () => {
+      location.hash = link(route, {
+        [search ? "section" : "kind"]: $("#category").value,
+        q: $("#findForm input").value.trim(),
+      });
+    };
+    $("#findForm").onsubmit = (e) => {
+      e.preventDefault();
+      submit();
+    };
+    $("#category").onchange = submit;
+  } else {
+    $("#category").value = search ? section : kind;
+    if ($("#findForm input").value !== q) $("#findForm input").value = q;
+  }
+  if (!data) {
     $("#findForm input").focus();
     $("#results").innerHTML = empty(
       "Search your archive",
@@ -147,12 +177,6 @@ async function records(route, args) {
     );
     return;
   }
-  const data = await api("items", {
-    kind,
-    section,
-    q,
-    offset: args.offset || 0,
-  });
   $("#results").innerHTML = data.items.map(rowHTML).join("") + pager(data);
   if (!data.items.length)
     $("#results").innerHTML = empty(
@@ -192,7 +216,11 @@ async function changes(args) {
     return;
   }
   const id = list.find((a) => a.id === +args.older)?.id || list[0].id;
-  const changes = await api("compare", { older: id });
+  if (state.comparison?.older !== id || state.comparison?.sid !== state.sid) {
+    const changes = await api("compare", { older: id });
+    state.comparison = { sid: state.sid, older: id, changes };
+  }
+  const changes = state.comparison.changes;
   const selection = changes.find(
     (c) =>
       c.change === args.change &&
@@ -200,24 +228,37 @@ async function changes(args) {
       c.section === args.section,
   );
   const base = { older: id, source: state.sid };
-  page.innerHTML = `<div class="tools"><label>Compare with <select id="older">${options(
-    list.map((a) => [a.id, day(a.day) + " · " + a.folder]),
-    id,
-  )}</select></label></div>
-  <p>Only categories present in both exports are compared. Missing records can reflect changed export ranges or usernames. They don’t prove deletion or an unfollow.</p>
-  <div class="differences">${changes.map((c) => `<a class="${selection === c ? "chosen" : ""}" href="${esc(link("Changes", { ...base, kind: c.kind, section: c.section, change: c.change }))}">${esc(label(c.kind))} · ${num(c.total)} ${c.change.toLowerCase()}</a>`).join("") || empty("No differences in shared categories")}</div><div id="diff"></div>`;
-  $("#older").onchange = (e) =>
-    (location.hash = link("Changes", { older: e.target.value }));
+  let data;
   if (selection) {
     const { change, kind, section } = selection;
     const added = change === "Added";
-    const data = await api("items", {
+    data = await api("items", {
       sid: added ? state.sid : id,
       difference: added ? id : state.sid,
       section,
       kind,
       offset: args.offset || 0,
     });
+  }
+  if (!$("#older") || +$("#older").dataset.compared !== id) {
+    page.innerHTML = `<div class="tools"><label>Compare with <select id="older"><button type="button"><selectedcontent></selectedcontent></button>${options(
+      list.map(snapshotOption),
+      id,
+    )}</select></label></div>
+  <p>Only categories present in both exports are compared. Missing records can reflect changed export ranges or usernames. They don’t prove deletion or an unfollow.</p>
+  <div class="differences">${changes.map((c) => `<a class="${selection === c ? "chosen" : ""}" href="${esc(link("Changes", { ...base, kind: c.kind, section: c.section, change: c.change }))}">${esc(label(c.kind))} · ${num(c.total)} ${c.change.toLowerCase()}</a>`).join("") || empty("No differences in shared categories")}</div><div id="diff"></div>`;
+    $("#older").onchange = (e) =>
+      (location.hash = link("Changes", { older: e.target.value }));
+    $("#older").dataset.compared = id;
+  } else {
+    page
+      .querySelectorAll(".differences a")
+      .forEach((el, i) =>
+        el.classList.toggle("chosen", changes[i] === selection),
+      );
+  }
+  if (selection) {
+    const { change, kind, section } = selection;
     $("#diff").innerHTML = data.items.map(rowHTML).join("") + pager(data);
     bindViewer(data.items);
     page.querySelectorAll("[data-offset]").forEach(
@@ -231,7 +272,7 @@ async function changes(args) {
             offset: b.dataset.offset,
           }))),
     );
-  }
+  } else $("#diff").replaceChildren();
 }
 async function insights(args) {
   const metrics = state.counts.filter((g) =>
@@ -251,15 +292,19 @@ async function insights(args) {
     kind: metric.kind,
   });
   const peak = Math.max(...months.map((m) => m.total));
-  page.innerHTML = `<div class="tools"><h2>Monthly totals</h2><select aria-label="Metric" id="metric">${options(
-    metrics.map((m) => [m.kind, label(m.kind)]),
-    metric.kind,
-  )}</select></div>
- <div class="chart">${months.map((m) => `<div><span>${m.month}</span><progress value="${m.total}" max="${peak}"></progress><strong>${num(m.total)}</strong></div>`).join("")}</div>
+  if (!$("#metric"))
+    page.innerHTML = `<div class="tools"><h2>Monthly totals</h2><select aria-label="Metric" id="metric">${options(
+      metrics.map((m) => [m.kind, label(m.kind)]),
+      metric.kind,
+    )}</select></div>
+ <div class="chart"></div>
  ${state.counts.some((g) => g.section === "Insights") ? '<h2>Exported insights</h2><div id="organic"></div>' : ""}`;
+  $("#metric").value = metric.kind;
+  $(".chart").innerHTML =
+    `${months.map((m) => `<div><span>${m.month}</span><progress value="${m.total}" max="${peak}"></progress><strong>${num(m.total)}</strong></div>`).join("")}`;
   $("#metric").onchange = (e) =>
     (location.hash = link("Insights", { metric: e.target.value }));
-  if ($("#organic")) {
+  if ($("#organic") && !$("#organic").childElementCount) {
     const data = await api("items", { section: "Insights" });
     $("#organic").innerHTML = data.items.map(rowHTML).join("");
   }
@@ -267,7 +312,7 @@ async function insights(args) {
 async function render() {
   state.controller?.abort();
   state.controller = new AbortController();
-  document.body.classList.remove("open");
+  setDrawer(false);
   $("#viewer").close();
   const [name, params] = location.hash.slice(1).split("?");
   const route = Object.hasOwn(routes, name) ? name : "Gallery";
@@ -280,20 +325,36 @@ async function render() {
   )
     state.sid = +args.source;
   const s = snapshot();
+  highlight(route);
+  const switched = state.loaded !== s.id;
   localStorage.folder = s.folder;
-  if (state.loaded !== s.id) {
+  if (switched) {
+    state.comparison = null;
+    syncAccount(s);
+    page.replaceChildren();
+    page.removeAttribute("data-list");
     state.counts = await api("counts");
     state.loaded = s.id;
   }
-  nav(route);
-  window.scrollTo(0, 0);
-  page.className = route.toLowerCase();
-  page.innerHTML = '<div class="loading">Loading…</div>';
-  if (route === "Gallery") await gallery(args);
-  else if (route === "Messages") await messages(args);
-  else if (route === "Changes") await changes(args);
-  else if (route === "Insights") await insights(args);
-  else await records(route, args);
+  const reset =
+    switched ||
+    page.className !== route.toLowerCase() ||
+    args.offset !== state.offset;
+  const controller = state.controller;
+  page.setAttribute("aria-busy", "true");
+  try {
+    if (route === "Gallery") await gallery(args);
+    else if (route === "Messages") await messages(args);
+    else if (route === "Changes") await changes(args);
+    else if (route === "Insights") await insights(args);
+    else await records(route, args);
+    if (controller.signal.aborted) return;
+    page.className = route.toLowerCase();
+    state.offset = args.offset;
+    if (reset) window.scrollTo(0, 0);
+  } finally {
+    if (!controller.signal.aborted) page.removeAttribute("aria-busy");
+  }
 }
 function select(id) {
   state.sid = id;
@@ -315,13 +376,15 @@ async function start() {
     state.catalog.find((a) => a.folder === localStorage.folder) ||
     state.catalog[0]
   ).id;
+  setupNavigation();
+  history.scrollRestoration = "manual";
   window.onhashchange = () => render().catch(fail);
   document.onclick = (e) => {
     if (e.target.closest("nav a,main") && !e.target.closest("#menu"))
-      document.body.classList.remove("open");
+      setDrawer(false);
   };
   document.onkeydown = (e) => {
-    if (e.key === "Escape") document.body.classList.remove("open");
+    if (e.key === "Escape") setDrawer(false);
   };
   await render();
 }

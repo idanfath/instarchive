@@ -28,9 +28,19 @@ async function test() {
     p.on("response", (r) => {
       if (r.status() >= 400) errors.push(String(r.status()));
     });
+    const requests = [];
+    p.on("request", (r) => requests.push(new URL(r.url()).pathname));
     await p.goto(url);
     await p.waitForSelector(".tile");
     assert.equal(await p.locator(".tile").count(), 12);
+    const nav = await p.locator("nav").elementHandle();
+    const tabs = await p.locator(".tabs").elementHandle();
+    const snapshot = await p.locator("#snapshot").elementHandle();
+    await p.click('a[data-kind="posts"]');
+    await p.waitForSelector("#gallery .empty");
+    await p.click('a[data-kind="stories"]');
+    await p.waitForSelector(".tile");
+    assert.ok(await tabs.evaluate((el) => el.isConnected));
     await p.locator(".tile").first().click();
     await p.waitForFunction(
       () => document.querySelector("dialog img")?.naturalWidth > 0,
@@ -41,6 +51,8 @@ async function test() {
     await p.keyboard.press("Escape");
     await p.click("#theme");
     await p.click('nav a[href="#Changes"]');
+    assert.ok(await nav.evaluate((el) => el.isConnected));
+    assert.ok(await snapshot.evaluate((el) => el.isConnected));
     await p.getByText("Followers · 1 missing").click();
     await p.waitForSelector("#diff article");
     assert.equal(await p.locator("#diff strong").innerText(), "rio");
@@ -55,14 +67,44 @@ async function test() {
     await p.click('nav a[href="#Messages"]');
     await p.getByText("Include earlier messages").click();
     await p.getByText("Show this snapshot only").waitFor();
-    await p.locator(".chat").first().click();
+    await p.fill("#filter", "Nar");
+    const people = await p.locator("#people").elementHandle();
+    const chat = await p.locator(".chat").first().elementHandle();
+    requests.length = 0;
+    await chat.click();
     await p.waitForSelector(".message");
     assert.equal(await p.locator(".message").count(), 3);
+    assert.ok(await people.evaluate((el) => el.isConnected));
+    assert.ok(await chat.evaluate((el) => el.isConnected));
+    assert.equal(await p.inputValue("#filter"), "Nar");
+    assert.deepEqual(
+      requests.filter((r) => r.startsWith("/api/")),
+      ["/api/items"],
+    );
     await p.setViewportSize({ width: 375, height: 750 });
     await p.click("#menu");
     await p.click('nav a[href="#Search"]');
+    const field = await p.locator("#findForm input").elementHandle();
+    await p.locator("#category").evaluate((select) => {
+      select.add(
+        new Option(
+          "Advertisers using your activity or information (2,400)",
+          "long",
+        ),
+      );
+      select.value = "long";
+    });
+    assert.equal(
+      await p.evaluate(() => document.documentElement.scrollWidth),
+      375,
+    );
+    await p.selectOption("#category", "Messages");
+    await p.waitForURL(/section=Messages/);
     await p.fill("#findForm input", "coffee");
     await p.press("#findForm input", "Enter");
+    await p.waitForSelector("#results article");
+    assert.ok(await field.evaluate((el) => el === document.activeElement));
+    assert.equal(await p.inputValue("#category"), "Messages");
     await p.getByText("View conversation").click();
     await p.waitForSelector(".target");
     assert.match(await p.locator(".target").innerText(), /coffee/);
