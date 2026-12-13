@@ -24,10 +24,15 @@ def section_counts(db, sid):
 
 
 def search_phrase(q):
-    words = re.findall(r"\w+", q, flags=re.UNICODE)
-    if not words:
-        return '""'
-    return " AND ".join(f'"{word}"*' for word in words[:12])
+    terms = []
+    for phrase, word in re.findall(r'"([^"]+)"|([^\W_]+)', q):
+        if phrase:
+            words = re.findall(r"[^\W_]+", phrase)
+            if words:
+                terms.append('"' + " ".join(words) + '"')
+        else:
+            terms.append(f'"{word}"*')
+    return " AND ".join(terms[:24])
 
 
 def scope(sid, merged):
@@ -65,6 +70,10 @@ def items(db, sid, args):
         if args.get(key):
             where.append(f"i.{key}=?")
             params.append(args[key])
+    if args.get("requests"):
+        where.append(
+            "EXISTS(SELECT 1 FROM chats c WHERE c.snapshot=i.snapshot AND c.thread=i.thread AND c.folder='message_requests')"
+        )
     if args.get("difference"):
         other = int(args["difference"])
         if not db.execute(
@@ -77,8 +86,30 @@ def items(db, sid, args):
         )
         params.append(other)
     if args.get("q"):
-        where.append("i.id IN (SELECT rowid FROM search WHERE search MATCH ?)")
-        params.append(search_phrase(args["q"]))
+        text = args["q"].strip()
+        phrase = search_phrase(text)
+        if phrase:
+            if args.get("body_only"):
+                phrase = f"body : ({phrase})"
+            where.append("i.id IN (SELECT rowid FROM search WHERE search MATCH ?)")
+            params.append(phrase)
+        else:
+            where.append(
+                "instr(i.body,?)>0"
+                if args.get("body_only")
+                else "instr(i.title || ' ' || i.body,?)>0"
+            )
+            params.append(text)
+    if args.get("rank") and args.get("kind") in ("ads_viewed", "login_activity"):
+        db.create_function("rank_name", 3, rank_name)
+        where.append("rank_name(i.kind,i.title,i.body)=?")
+        params.append(args["rank"])
+    if args.get("field"):
+        where.append("instr(char(10)||i.title||char(10)||i.body||char(10),?)>0")
+        params.append("\nChanged: " + args["field"] + "\n")
+    if args.get("memory"):
+        where.append("strftime('%m-%d',i.stamp/1000,'unixepoch','localtime')=?")
+        params.append(args["memory"])
     for key, op in [("before", "<"), ("after", ">=")]:
         if args.get(key):
             where.append(f"i.stamp{op}?")
@@ -91,7 +122,13 @@ def items(db, sid, args):
         db.create_function("creator", 2, creator)
         where.append("lower(creator(i.title,i.body))=lower(?)")
         params.append(args["creator"])
+    total = None
+    if args.get("summary"):
+        total = db.execute(
+            f"SELECT count(*) FROM {source} i WHERE {' AND '.join(where)}", params
+        ).fetchone()[0]
     offset = max(0, int(args.get("offset", 0)))
+    limit = min(60, max(1, int(args.get("limit", 60))))
     target = None
     if args.get("thread") and (args.get("jump") or args.get("at")):
         if args.get("jump"):
@@ -116,8 +153,8 @@ def items(db, sid, args):
             )
     sql = f"""SELECT i.*,c.name AS chat,r.data AS reactions FROM {source} i LEFT JOIN chats c ON c.snapshot=i.snapshot AND c.thread=i.thread
     LEFT JOIN reactions r ON r.item=i.id
-    WHERE {" AND ".join(where)} ORDER BY i.stamp DESC,i.id DESC LIMIT 61 OFFSET ?"""
-    result = rows(db, sql, *params, offset)
+    WHERE {" AND ".join(where)} ORDER BY i.stamp DESC,i.id DESC LIMIT ? OFFSET ?"""
+    result = rows(db, sql, *params, limit + 1, offset)
     for item in result:
         for key in ("links", "media"):
             item[key] = json.loads(item[key])
@@ -125,8 +162,9 @@ def items(db, sid, args):
         item.pop("identity")
     return {
         "target": target[1] if target else None,
-        "items": result[:60],
-        "more": len(result) > 60,
+        "total": total,
+        "items": result[:limit],
+        "more": len(result) > limit,
         "offset": offset,
     }
 
@@ -256,10 +294,83 @@ def history(db, sid):
     )
 
 
+def fields(row):
+    return {
+        key.lower(): value
+        for line in (row[0] + "\n" + row[1]).splitlines()
+        for key, sep, value in [line.partition(": ")]
+        if sep
+    }
+
+
+def rank_name(kind, title, body):
+    values = fields((title, body))
+    if kind == "ads_viewed":
+        return values.get("username") or values.get("name")
+    ua = values.get("user agent", "").lower()
+    return next(
+        (
+            s
+            for s in ["Android", "iPhone", "iPad", "Windows", "Mac", "Linux"]
+            if s.lower() in ua
+        ),
+        "Other" if ua else "Unknown",
+    )
+
+
+def overview(db, sid, section):
+    def records(group, kind):
+        return db.execute(
+            "SELECT title,body,stamp FROM items WHERE snapshot=? AND section=? AND kind=? ORDER BY stamp DESC,id DESC",
+            (sid, group, kind),
+        )
+
+    if section == "Account":
+        changes = Counter(
+            fields(r).get("changed", "Other")
+            for r in records("Account", "profile_changes")
+        )
+        signup = next(records("Security", "signup_details"), None)
+        return {"changes": changes, "joined": signup[2] if signup else None}
+    if section == "Security":
+        devices = Counter(
+            rank_name("login_activity", row[0], row[1])
+            for row in records(section, "login_activity")
+        )
+        places = []
+        for row in records(section, "last_known_location"):
+            values = fields(row)
+            for key in ("imprecise", "precise"):
+                try:
+                    lat = float(values[key + " latitude"])
+                    lon = float(values[key + " longitude"])
+                except (KeyError, ValueError):
+                    continue
+                if -90 <= lat <= 90 and -180 <= lon <= 180:
+                    places.append(
+                        {"lat": round(lat, 2), "lon": round(lon, 2), "stamp": row[2]}
+                    )
+                    break
+        return {"devices": devices.most_common(), "places": places}
+    if section == "Ads":
+        topics = [
+            fields(row).get("name") for row in records("Account", "recommended_topics")
+        ]
+        ads = Counter()
+        for row in records(section, "ads_viewed"):
+            name = rank_name("ads_viewed", row[0], row[1])
+            if name:
+                ads[name] += 1
+        return {"topics": [t for t in topics if t], "ads": ads.most_common(6)}
+    raise ValueError("Unknown section")
+
+
 def query(db, route, args):
     if route == "catalog":
         return catalog(db)
     sid = int(args["sid"])
+    if route == "overview":
+        return overview(db, sid, args["section"])
     if route == "connections":
         return rows(
             db,

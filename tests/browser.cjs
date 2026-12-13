@@ -45,10 +45,39 @@ async function test() {
     await p.waitForFunction(
       () => document.querySelector("dialog img")?.naturalWidth > 0,
     );
+    await p.click("#playback");
+    assert.equal(await p.getAttribute("#playback", "aria-label"), "Play story");
+    await p.click("#metadata");
+    assert.match(await p.innerText("#properties"), /216 × 360/);
     const first = await p.locator("dialog img").getAttribute("src");
     await p.keyboard.press("ArrowRight");
     assert.notEqual(await p.locator("dialog img").getAttribute("src"), first);
     await p.keyboard.press("Escape");
+    await p.getByText("Calendar", { exact: true }).click();
+    await p.locator(".month-grid button").first().click();
+    await p.waitForSelector("dialog img");
+    await p.keyboard.press("Escape");
+    await p.getByText("On this day", { exact: true }).click();
+    await p.waitForSelector("#anniversary input");
+    await p.click('nav a[href="#Account"]');
+    await p.click('[data-field="Username"]');
+    await p.waitForSelector(".chosen");
+    assert.equal(await p.locator(".event").count(), 1);
+    await p.click('nav a[href="#Security"]');
+    await p.click(".atlas button");
+    assert.equal(
+      await p.getAttribute(".atlas button", "aria-label"),
+      "Zoom out",
+    );
+    await p.locator(".ranking").first().click();
+    await p.waitForSelector("#rank-filter .chip");
+    assert.equal(await p.locator(".event").count(), 2);
+    await p.click('nav a[href="#Ads"]');
+    await p.waitForSelector(".cloud a");
+    assert.equal(await p.locator(".ranking").count(), 2);
+    await p.click('nav a[href="#Threads"]');
+    await p.waitForSelector(".post");
+    assert.match(await p.innerText(".post"), /First hike/);
     await p.click("#theme");
     await p.click('nav a[href="#Insights"]');
     await p.waitForSelector(".trace");
@@ -131,6 +160,18 @@ async function test() {
       ["/api/items"],
     );
     assert.equal(await p.locator(".reactions").innerText(), "❤️");
+    const original = await p.locator(".message").first().elementHandle();
+    await p.click("#lookup");
+    await p.fill("#lookupForm input", "coff");
+    await p.waitForSelector(".target mark");
+    assert.equal(await p.innerText("#matches"), "1 / 1");
+    assert.ok(await original.evaluate((el) => el.isConnected));
+    await p.fill("#lookupForm input", "no_such_phrase");
+    await p.getByText("No matches", { exact: true }).waitFor();
+    await p.click("#close-find");
+    await p.fill("#filter", "☕");
+    await p.waitForSelector(".hit mark");
+    await p.fill("#filter", "");
     await p.click("#info");
     await p.waitForSelector(".shared-media img");
     await p.click(".shared-media [data-open]");
@@ -173,6 +214,48 @@ async function test() {
       await p.evaluate(() => document.documentElement.scrollWidth),
       375,
     );
+    await p.setViewportSize({ width: 1200, height: 800 });
+    await p.route("**/api/items?*", async (route) => {
+      const url = new URL(route.request().url());
+      const offset = Number(url.searchParams.get("offset"));
+      const items = Array.from({ length: 60 }, (_, i) => ({
+        id: 600 - offset - i,
+        title: "Nara",
+        body: "Test message " + (600 - offset - i),
+        media: [],
+        links: [],
+        stamp: 1768200000000 - (offset + i) * 1000,
+        snapshot: 2,
+      }));
+      await route.fulfill({ json: { items, offset, more: offset < 540 } });
+    });
+    await p.locator(".chat").first().click();
+    await p.waitForFunction(
+      () => document.querySelectorAll(".message").length === 60,
+    );
+    for (let i = 0; i < 6; i++) {
+      const anchor = await p.evaluate(() => {
+        const stream = document.querySelector("#stream");
+        stream.scrollTop = 8;
+        const top = stream.querySelector(".message");
+        return [top.id, top.getBoundingClientRect().top];
+      });
+      await p.waitForFunction(
+        (id) => document.querySelector(".message").id !== id,
+        anchor[0],
+      );
+      const top = await p
+        .locator("#" + anchor[0])
+        .evaluate((el) => el.getBoundingClientRect().top);
+      assert.ok(Math.abs(top - anchor[1]) < 2);
+    }
+    assert.equal(await p.locator(".message").count(), 300);
+    await p
+      .locator("#stream")
+      .evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await p.waitForSelector("#m540");
+    await p.click(".to-latest");
+    await p.waitForSelector("#m600");
     assert.deepEqual(errors, []);
     console.log("Browser checks passed");
   } finally {

@@ -153,6 +153,35 @@ def extra_data(folder, new):
     coffee["photos"] = [{"uri": "media/hike2.png"}]
     coffee["share"] = {"link": "https://example.org/trails"}
     write(folder, path, thread)
+    for source, entries in {
+        "personal_information/profile_changes": [
+            {"Changed": "Username", "New Value": "maya.trails"},
+            {
+                "Changed": "Profile Bio Text",
+                "New Value": "Weekend hikes and night trains",
+            },
+        ],
+        "preferences/recommended_topics": [
+            {"Name": t} for t in ["Hiking", "Photography", "Travel", "Illustration"]
+        ],
+        "security_and_login_information/login_activity": [
+            {"User Agent": os} for os in ["Android", "Windows", "Android"]
+        ],
+        "security_and_login_information/last_known_location": [
+            {"Imprecise Latitude": "-6.9", "Imprecise Longitude": "107.6"}
+        ],
+        "ads_information/ads_viewed": [
+            {"Username": name} for name in ["trailclub", "hilltop", "trailclub"]
+        ],
+        "your_instagram_activity/threads/threads_and_replies": [
+            {"title": "First hike of the season!", "in_reply_to_username": "nara"}
+        ],
+    }.items():
+        write(
+            folder,
+            source + ".json",
+            [{"timestamp": 1768200060 + i, **entry} for i, entry in enumerate(entries)],
+        )
     posts = [
         {
             "timestamp": 1735862400 + i * 270000,

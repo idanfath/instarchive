@@ -76,7 +76,7 @@ svg {
 button,
 a,
 .picker,
-.account,
+label.account,
 .tools,
 .find,
 .pills,
@@ -98,7 +98,7 @@ button:focus-visible,
 select:focus-visible,
 summary:focus-visible,
 .find:focus-within,
-.account:focus-within {
+label.account:focus-within {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -159,7 +159,7 @@ nav {
 }
 nav a,
 .bottom button,
-.account {
+label.account {
   padding: 12px 15px;
   gap: 15px;
   border-radius: 12px;
@@ -169,7 +169,7 @@ nav a,
 }
 nav a:hover,
 .bottom button:hover,
-.account:hover,
+label.account:hover,
 .chat:hover,
 .pager button:hover,
 .pills button:hover,
@@ -192,7 +192,7 @@ nav [aria-current] svg {
   width: 100%;
   justify-content: start;
 }
-.account {
+label.account {
   position: relative;
   margin-top: 10px;
   padding: 10px 8px;
@@ -200,7 +200,7 @@ nav [aria-current] svg {
   font-size: 14px;
   font-weight: 600;
 }
-.account span:nth-child(2),
+label.account span:nth-child(2),
 .chat strong,
 .chat span,
 .threadtop strong {
@@ -209,16 +209,16 @@ nav [aria-current] svg {
   white-space: nowrap;
   display: block;
 }
-.account:has(select:disabled) svg {
+label.account:has(select:disabled) svg {
   visibility: hidden;
 }
-.account select:disabled {
+label.account select:disabled {
   cursor: default;
 }
-.account svg {
+label.account svg {
   margin-left: auto;
 }
-.account select {
+label.account select {
   position: absolute;
   inset: 0;
   color: transparent;
@@ -240,7 +240,7 @@ nav [aria-current] svg {
   background: var(--soft);
   color: var(--accent);
 }
-.account .avatar,
+label.account .avatar,
 .profile .avatar {
   background: linear-gradient(140deg, #7240ed, #dc2468 56%, #ffa348);
   color: #fff;
@@ -320,7 +320,7 @@ option {
 @supports (appearance: base-select) {
   select,
   select::picker(select),
-  .account select {
+  label.account select {
     appearance: base-select;
   }
   select {
@@ -906,7 +906,7 @@ main:has(.messages) {
   .bottom {
     padding: 8px 0;
   }
-  .account {
+  label.account {
     margin-top: 3px;
     padding-block: 6px;
   }

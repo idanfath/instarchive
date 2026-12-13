@@ -182,6 +182,18 @@ class ArchiveTest(unittest.TestCase):
         self.assertIn(target, [x["id"] for x in context["items"]])
         self.assertEqual(len(items(self.db, 2, {"q": "cafe"})["items"]), 1)
         self.assertFalse(items(self.db, 3, {"q": "cafe"})["items"])
+        hits = items(
+            self.db,
+            2,
+            {**args, "q": '"Old notes"', "body_only": 1, "limit": 1, "summary": 1},
+        )
+        self.assertEqual(hits["total"], 75)
+        self.assertTrue(hits["more"])
+        self.assertEqual(len(hits["items"]), 1)
+        self.assertFalse(items(self.db, 2, {**args, "q": '"notes Old"'})["items"])
+        self.assertFalse(
+            items(self.db, 2, {**args, "q": "Nara", "body_only": 1})["items"]
+        )
         self.assertEqual(decode("🌻 café"), "🌻 café")
         self.assertEqual(decode("café".encode().decode("latin1")), "café")
 

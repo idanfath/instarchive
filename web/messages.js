@@ -18,6 +18,7 @@ import {
   time,
   pager,
 } from "./ui.js";
+import { highlight, delayed, matches } from "./find.js";
 function markActive() {
   const thread = $(".inbox").dataset.current;
   $(".chat.active")?.classList.remove("active");
@@ -29,10 +30,10 @@ function markActive() {
 function mountInbox(chats, merge, address) {
   page.innerHTML = `<section class="inbox"><div class="chats">
  <div class="chattools">
- <label class="find">${icon("search", 17)}<input type="search" placeholder="Find a chat" aria-label="Find a chat" id="filter"></label>
+ <label class="find">${icon("search", 17)}<input type="search" placeholder="Chats and messages" aria-label="Find a chat" id="filter"></label>
  <div class="pills"><button id="all" class="on">All ${num(chats.length)}</button><button id="requests">Requests</button></div>
  ${older().length ? `<a class="out" href="${address({ merge: merge ? "" : "1" })}">${merge ? "Show this snapshot only" : "Include earlier messages"}</a>` : ""}
- </div><div id="people"></div></div><div id="thread"></div></section>`;
+ </div><div id="people"></div><div id="inbox-results" hidden></div></div><div id="thread"></div></section>`;
   const people = $("#people");
   people.innerHTML =
     chats
@@ -57,13 +58,62 @@ function mountInbox(chats, merge, address) {
     }
     people.lastElementChild.hidden = found;
   }
-  $("#filter").oninput = list;
+  const filter = $("#filter"),
+    results = $("#inbox-results");
+  let generation = 0;
+  async function searchInbox(q, offset = 0) {
+    const request = ++generation;
+    if (!q) return;
+    const data = await api("items", {
+      section: "Messages",
+      q,
+      merge,
+      requests: requests ? "1" : "",
+      body_only: 1,
+      limit: 12,
+      offset,
+      summary: offset ? "" : 1,
+    });
+    if (
+      request !== generation ||
+      !results.isConnected ||
+      filter.value.trim() !== q
+    )
+      return;
+    results.hidden = false;
+    if (!offset) {
+      results.innerHTML = `<small>${num(data.total)} matching messages</small>`;
+      results.scrollTop = 0;
+    }
+    results.querySelector("button")?.remove();
+    results.insertAdjacentHTML("beforeend", matches(data.items, q, merge));
+    if (data.more) {
+      const button = document.createElement("button");
+      button.className = "out";
+      button.textContent = "More matches";
+      button.onclick = () => searchInbox(q, offset + 12).catch(fail);
+      results.append(button);
+    }
+  }
+  const find = delayed(filter, searchInbox);
+  const debounce = filter.oninput;
+  filter.oninput = () => {
+    list();
+    results.hidden = true;
+    debounce();
+  };
+  filter.onkeydown = (e) => {
+    if (e.key === "Enter") find();
+  };
+
   for (const id of ["all", "requests"])
     $("#" + id).onclick = () => {
       requests = id === "requests";
       $("#requests").classList.toggle("on", requests);
       $("#all").classList.toggle("on", !requests);
       list();
+      results.hidden = true;
+      find();
     };
   list();
 }
@@ -107,7 +157,7 @@ export async function messages(args) {
   if (!reuse) $(".chat.active")?.scrollIntoView({ block: "nearest" });
   $("#thread").innerHTML =
     `<div class="threadtop"><a href="${address({})}" aria-label="Back to conversations">${icon("arrow-left")}</a>${avatar(active.name)}<div><strong>${esc(active.name)}</strong><small>${num(active.total)} messages</small></div><button id="lookup" aria-label="Search conversation">${icon("search")}</button><button id="info" aria-label="Conversation details">${icon("info")}</button></div>
- <form id="lookupForm" hidden><input type="search" placeholder="Search this conversation" aria-label="Search this conversation"><button>Search</button></form>
+ <form id="lookupForm" hidden><input type="search" placeholder="Search this conversation" aria-label="Search this conversation"><span id="matches" role="status"></span><button type="button" id="prev-hit" disabled aria-label="Older match">${icon("chevron-left", 18)}</button><button type="button" id="next-hit" disabled aria-label="Newer match">${icon("chevron-right", 18)}</button><button type="button" id="close-find" aria-label="Close search">${icon("x", 18)}</button></form>
  <div id="stream"></div>
  <section id="chat-info" hidden><div class="info-top"><h2>Conversation details</h2><button aria-label="Close details" id="close-info">${icon("x")}</button></div>
  <div class="chat-profile">${avatar(active.name)}<h2>${esc(active.name)}</h2><small>${num(active.total)} messages · Latest ${date(active.stamp)}</small><details><summary>Participants</summary><p>${esc(active.people || active.name)}</p></details></div>
@@ -157,12 +207,14 @@ export async function messages(args) {
     sharedVersion++;
     bindViewer(visible, stream);
     $("#info").focus();
+    scrollState();
   }
   $("#info").onclick = () => {
     info.hidden = false;
     stream.inert = true;
     $(".threadtop").inert = true;
     $("#lookupForm").hidden = true;
+    newest.hidden = true;
     info.scrollTop = 0;
     $("#close-info").focus();
     sharedPage("media").catch(fail);
@@ -189,84 +241,247 @@ export async function messages(args) {
       $("#jump-note").textContent = "No messages on or after this date.";
       return;
     }
-    term = "";
+    clearSearch();
     $("#lookupForm").hidden = true;
     $("#lookupForm input").value = "";
     $("#jump-note").textContent = "";
     closeInfo();
-    await read(0, data.target, data);
+    read(data.target, data);
   }
-  $("#lookup").onclick = () => {
-    $("#lookupForm").hidden = !$("#lookupForm").hidden;
-    if (!$("#lookupForm").hidden) $("#lookupForm input").focus();
-    else if (term) {
-      term = "";
-      $("#lookupForm input").value = "";
-      read().catch(fail);
+  const stream = $("#stream"),
+    form = $("#lookupForm"),
+    input = $("#lookupForm input");
+  const newest = document.createElement("button");
+  newest.className = "to-latest";
+  newest.innerHTML = icon("arrow-down", 17) + " Latest";
+  newest.hidden = true;
+  stream.after(newest);
+  const base = { section: "Messages", thread, merge };
+  let visible = [],
+    offset = 0,
+    more = false,
+    loading = false,
+    revision = 0,
+    searchVersion = 0;
+  let match = 0,
+    total = 0,
+    query = args.q || "";
+  function message(m, prior, jump) {
+    const mine = [snapshot().account, snapshot().name]
+      .filter(Boolean)
+      .includes(m.title);
+
+    const divider = !prior || date(prior.stamp) !== date(m.stamp);
+    const grouped =
+      !divider && prior.title === m.title && m.stamp - prior.stamp < 300000;
+    return (
+      (divider ? `<div class="divider">${date(m.stamp)}</div>` : "") +
+      `<div class="message ${grouped ? "grouped" : ""} ${mine ? "mine" : ""} ${m.id === +jump ? "target" : ""}" id="m${m.id}" title="${time(m.stamp)}"><small>${esc(m.title)} · ${time(m.stamp)}${m.snapshot !== snapshot().id ? " · Earlier export" : ""}</small>
+ ${m.media.map((a, i) => (a.type === "image" ? `<button data-open="${m.id}" data-slide="${i}" aria-label="Open photo">${asset(a)}</button>` : asset(a))).join("")}
+ ${m.body || m.links.length || !m.media.length ? `<div class="bubble">${highlight(m.body || (!m.links.length ? "No content in export" : ""), query)}${links(m)}</div>` : ""}
+ ${m.reactions?.length ? `<div class="reactions">${m.reactions.map((r) => `<span title="${esc(r.actor)}" aria-label="${esc(r.actor)} reacted ${esc(r.emoji)}">${esc(r.emoji || "♡")}</span>`).join("")}</div>` : ""}</div>`
+    );
+  }
+  function renderBatch(rows, prior, jump) {
+    return rows
+      .map((m, i) => message(m, i ? rows[i - 1] : prior, jump))
+      .join("");
+  }
+  function scrollState() {
+    const bottom = stream.scrollHeight - stream.scrollTop - stream.clientHeight;
+    newest.hidden = !info.hidden || (!offset && bottom < 400);
+    if (loading || !stream.isConnected || !info.hidden) return;
+    if (more && stream.scrollTop < 240) extend(true).catch(fail);
+    else if (offset && bottom < 240) extend(false).catch(fail);
+  }
+  async function extend(older) {
+    loading = true;
+    const token = revision;
+    const limit = older ? 60 : Math.min(offset, 60);
+    const start = older ? offset + visible.length : offset - limit;
+    const data = await api("items", { ...base, offset: start, limit }).catch(
+      (error) => {
+        if (token === revision) loading = false;
+        throw error;
+      },
+    );
+    if (!stream.isConnected || token !== revision) return;
+    const rows = data.items.reverse();
+    const anchor = stream.querySelector(
+      older ? ".message" : ".message:last-of-type",
+    );
+    const before = anchor?.getBoundingClientRect().top;
+    if (older) {
+      const first = visible[0],
+        last = rows.at(-1);
+      if (first && last && date(first.stamp) === date(last.stamp))
+        stream.querySelector(".divider")?.remove();
+      stream.insertAdjacentHTML("afterbegin", renderBatch(rows, null, 0));
+      visible.unshift(...rows);
+      more = data.more;
+    } else {
+      stream.insertAdjacentHTML(
+        "beforeend",
+        renderBatch(rows, visible.at(-1), 0),
+      );
+      visible.push(...rows);
+      offset = start;
+    }
+    while (visible.length > 300) {
+      const removed = older ? visible.pop() : visible.shift();
+      const el = stream.querySelector("#m" + removed.id);
+      if (el.previousElementSibling?.classList.contains("divider"))
+        el.previousElementSibling.remove();
+      el.remove();
+      if (older) offset++;
+      else more = true;
+    }
+    if (
+      !stream.firstElementChild?.classList.contains("divider") &&
+      visible.length
+    ) {
+      stream.insertAdjacentHTML(
+        "afterbegin",
+        `<div class="divider">${date(visible[0].stamp)}</div>`,
+      );
+    }
+    if (anchor?.isConnected)
+      stream.scrollTop += anchor.getBoundingClientRect().top - before;
+    if (info.hidden) bindViewer(visible, stream);
+    loading = false;
+    if (rows.length) requestAnimationFrame(scrollState);
+  }
+  function center(target) {
+    const focus = target.querySelector("mark") || target;
+    stream.scrollTop +=
+      focus.getBoundingClientRect().top -
+      stream.getBoundingClientRect().top +
+      (focus.offsetHeight - stream.clientHeight) / 2;
+  }
+  function read(jump, data) {
+    revision++;
+    loading = false;
+    offset = data.offset;
+    more = data.more;
+    visible = data.items.reverse();
+    stream.innerHTML = renderBatch(visible, null, jump) || empty("No messages");
+    bindViewer(visible, stream);
+    const target = stream.querySelector(".target");
+    if (target) center(target);
+    else stream.scrollTop = stream.scrollHeight;
+    requestAnimationFrame(scrollState);
+  }
+  newest.onclick = async () => {
+    const data = await api("items", base).catch(fail);
+    if (data && stream.isConnected) {
+      clearSearch();
+      form.hidden = true;
+      read(0, data);
     }
   };
-  const stream = $("#stream");
-  let visible = [];
-  let term = "",
-    version = 0;
-  async function read(offset = 0, jump = "", firstPage) {
-    const token = ++version;
-    const data =
-      firstPage ??
-      (await api("items", {
-        section: "Messages",
-        thread,
-        offset,
-        jump,
-        merge,
-        q: term,
-      }));
-    if (token !== version || !stream.isConnected) return;
-    visible = data.items;
-    let previous = "",
-      prior;
-    stream.innerHTML =
-      (data.more ? '<button id="earlier">Older messages</button>' : "") +
-      data.items
-        .reverse()
-        .map((m) => {
-          const mine = [snapshot().account, snapshot().name]
-            .filter(Boolean)
-            .includes(m.title);
-          const stamp = date(m.stamp);
-          const divider =
-            previous !== stamp ? `<div class="divider">${stamp}</div>` : "";
-          const grouped =
-            previous === stamp &&
-            prior?.title === m.title &&
-            m.stamp - prior.stamp < 300000;
-          prior = m;
-          previous = stamp;
-          return (
-            divider +
-            `<div class="message ${grouped ? "grouped" : ""} ${mine ? "mine" : ""} ${m.id === +jump ? "target" : ""}" id="m${m.id}" title="${time(m.stamp)}"><small>${esc(m.title)} · ${time(m.stamp)}${m.snapshot !== snapshot().id ? " · Earlier export" : ""}</small>
- ${m.media.map((a, i) => (a.type === "image" ? `<button data-open="${m.id}" data-slide="${i}" aria-label="Open photo">${asset(a)}</button>` : asset(a))).join("")}
- ${m.body || m.links.length || !m.media.length ? `<div class="bubble">${esc(m.body || (!m.links.length ? "No content in export" : ""))}${links(m)}</div>` : ""}
- ${m.reactions?.length ? `<div class="reactions">${m.reactions.map((r) => `<span title="${esc(r.actor)}" aria-label="${esc(r.actor)} reacted ${esc(r.emoji)}">${esc(r.emoji || "♡")}</span>`).join("")}</div>` : ""}
- ${term ? `<a class="out" href="${address({ thread, jump: m.id, merge: "", source: m.snapshot })}">View in context</a>` : ""}</div>`
-          );
-        })
-        .join("") +
-      (data.offset ? '<button id="later">Newer messages</button>' : "");
-    if (!data.items.length) stream.innerHTML = empty("No matching messages");
-    if ($("#earlier"))
-      $("#earlier").onclick = () => read(data.offset + 60).catch(fail);
-    if ($("#later"))
-      $("#later").onclick = () =>
-        read(Math.max(0, data.offset - 60)).catch(fail);
-    if (info.hidden) bindViewer(data.items, stream);
-    if ($(".target")) $(".target").scrollIntoView({ block: "center" });
-    else stream.scrollTop = stream.scrollHeight;
+  stream.onscroll = scrollState;
+  function clearSearch() {
+    searchVersion++;
+    input.value = query = "";
+    match = total = 0;
+    $("#matches").textContent = "";
+    $("#prev-hit").disabled = $("#next-hit").disabled = true;
+    stream
+      .querySelectorAll("mark")
+      .forEach((el) => el.replaceWith(el.textContent));
+    stream.querySelector(".target")?.classList.remove("target");
   }
-  $("#lookupForm").onsubmit = (e) => {
-    e.preventDefault();
-    term = $("#lookupForm input").value.trim();
-    read().catch(fail);
+  function closeSearch() {
+    clearSearch();
+    form.hidden = true;
+    $("#lookup").focus();
+  }
+  $("#lookup").onclick = () => {
+    if (!form.hidden) return closeSearch();
+    form.hidden = false;
+    input.value = query;
+    input.focus();
+    if (query) look(query).catch(fail);
   };
-  await read(0, args.jump, initial);
+  $("#close-find").onclick = closeSearch;
+  async function look(q, index = 0) {
+    const version = ++searchVersion;
+    if (!q) return clearSearch();
+    const hits = await api("items", {
+      ...base,
+      q,
+      offset: index,
+      limit: 1,
+      summary: 1,
+      body_only: 1,
+    });
+    if (
+      version !== searchVersion ||
+      !stream.isConnected ||
+      form.hidden ||
+      input.value.trim() !== q
+    )
+      return;
+    const id = hits.items[0]?.id;
+    total = hits.total;
+    match = index;
+    $("#matches").textContent = total
+      ? num(index + 1) + " / " + num(total)
+      : "No matches";
+    $("#prev-hit").disabled = index + 1 >= total;
+    $("#next-hit").disabled = index === 0;
+    if (!id) {
+      query = "";
+      stream
+        .querySelectorAll("mark")
+        .forEach((el) => el.replaceWith(el.textContent));
+      stream.querySelector(".target")?.classList.remove("target");
+      return;
+    }
+    const target = stream.querySelector("#m" + id);
+    if (target) {
+      if (query !== q) {
+        query = q;
+        for (const row of visible) {
+          const bubble = stream.querySelector("#m" + row.id + " .bubble");
+          if (bubble && row.body)
+            bubble.innerHTML = highlight(row.body, q) + links(row);
+        }
+      }
+      stream.querySelector(".target")?.classList.remove("target");
+      target.classList.add("target");
+      center(target);
+      return;
+    }
+    const data = await api("items", { ...base, jump: id });
+    if (
+      version !== searchVersion ||
+      !stream.isConnected ||
+      form.hidden ||
+      input.value.trim() !== q
+    )
+      return;
+    query = q;
+    read(id, data);
+  }
+  delayed(input, look);
+  $("#prev-hit").onclick = () => {
+    if (match + 1 < total) look(input.value.trim(), match + 1).catch(fail);
+  };
+  $("#next-hit").onclick = () => {
+    if (match) look(input.value.trim(), match - 1).catch(fail);
+  };
+  form.onkeydown = (e) => {
+    if (e.key === "Escape") closeSearch();
+    if (
+      e.target === input &&
+      e.key === "Enter" &&
+      query === input.value.trim() &&
+      total
+    ) {
+      e.preventDefault();
+      look(query, (match + (e.shiftKey ? -1 : 1) + total) % total).catch(fail);
+    }
+  };
+  read(args.jump, initial);
 }

@@ -1,21 +1,15 @@
+import { records } from "./sections.js";
 import {
   $,
   api,
   avatar,
-  bindViewer,
-  count,
   day,
   empty,
   esc,
   fail,
   icon,
-  label,
-  link,
-  num,
   options,
   page,
-  pager,
-  rowHTML,
   snapshot,
   state,
 } from "./ui.js";
@@ -25,6 +19,7 @@ import { changes } from "./changes.js";
 import { insights } from "./insights.js";
 import { gallery } from "./gallery.js";
 import { messages } from "./messages.js";
+import { search } from "./find.js";
 
 const routes = {
   Gallery: "images",
@@ -113,87 +108,6 @@ function highlight(route) {
   next.setAttribute("aria-current", "page");
   $("h1").textContent = names[route] || route;
 }
-async function records(route, args) {
-  const search = route === "Search";
-  const groups = state.counts.filter((g) => g.section === route);
-  const preferred = {
-    Account: "personal_information",
-    Security: "login_activity",
-  }[route];
-  const kind = search
-    ? ""
-    : groups.find((g) => g.kind === (args.kind || preferred))?.kind ||
-      groups[0]?.kind;
-  const section = search ? args.section || "" : route;
-  const q = args.q || "";
-  const s = snapshot();
-  const profile =
-    route === "Account"
-      ? `<div class="profile">${avatar(s.account)}<div><h2>@${esc(s.account)}</h2><p>${esc(s.name)} ${esc(s.bio)}</p><b>${num(count("Connections", "followers"))} followers · ${num(count("Connections", "following"))} following</b></div></div>
- <details><summary>Snapshot details</summary><p>${esc(s.folder)}<br>${day(s.day)} · Date from ${esc(s.source)}<br>${num(s.files)} JSON files · ${num(s.missing)} unavailable media references</p></details>`
-      : "";
-  if (!search && !groups.length) {
-    page.innerHTML = empty("No records in this snapshot");
-    return;
-  }
-  const filters = search
-    ? [
-        ["", "All sections"],
-        ...[...new Set(state.counts.map((g) => g.section))].map((k) => [
-          k,
-          names[k] || k,
-        ]),
-      ]
-    : groups.map((g) => [g.kind, label(g.kind) + " (" + num(g.total) + ")"]);
-  const data =
-    search && !q
-      ? null
-      : await api("items", { kind, section, q, offset: args.offset || 0 });
-  if (!$("#findForm") || page.dataset.list !== route) {
-    page.dataset.list = route;
-    page.innerHTML =
-      profile +
-      `<form id="findForm"><label class="find">${icon("search", 19)}<input aria-label="Search records" type="search" value="${esc(q)}" placeholder="${search ? "Search messages, captions, people and activity" : "Search this list"}"></label>
- <select id="category" aria-label="Category"><button type="button"><selectedcontent></selectedcontent></button>${options(filters, search ? section : kind)}</select><button class="primary">Search</button></form><div id="results"></div>`;
-    const submit = () => {
-      location.hash = link(route, {
-        [search ? "section" : "kind"]: $("#category").value,
-        q: $("#findForm input").value.trim(),
-      });
-    };
-    $("#findForm").onsubmit = (e) => {
-      e.preventDefault();
-      submit();
-    };
-    $("#category").onchange = submit;
-  } else {
-    $("#category").value = search ? section : kind;
-    if ($("#findForm input").value !== q) $("#findForm input").value = q;
-  }
-  if (!data) {
-    $("#findForm input").focus();
-    $("#results").innerHTML = empty(
-      "Search your archive",
-      "Enter one or more words to search this snapshot.",
-      "search",
-    );
-    return;
-  }
-  $("#results").innerHTML = data.items.map(rowHTML).join("") + pager(data);
-  if (!data.items.length)
-    $("#results").innerHTML = empty(
-      "No results",
-      "Try another category or a shorter search.",
-    );
-  bindViewer(data.items);
-  page
-    .querySelectorAll("[data-offset]")
-    .forEach(
-      (b) =>
-        (b.onclick = () =>
-          (location.hash = link(route, { ...args, offset: b.dataset.offset }))),
-    );
-}
 async function render() {
   state.controller?.abort();
   state.controller = new AbortController();
@@ -235,13 +149,15 @@ async function render() {
     else if (route === "Messages") await messages(args);
     else if (route === "Changes") await changes(args);
     else if (route === "Insights") await insights(args);
+    else if (route === "Search") await search(args);
     else await records(route, args);
     if (controller.signal.aborted) return;
     page.className = route.toLowerCase();
     state.offset = args.offset;
     if (reset) {
       const target =
-        args.offset && page.querySelector("#diff-list,#feed,#directory");
+        args.offset &&
+        page.querySelector("#diff-list,#feed,#directory,#entries,#results");
       if (target) target.scrollIntoView({ block: "start" });
       else window.scrollTo(0, 0);
     }

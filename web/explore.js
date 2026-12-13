@@ -55,6 +55,8 @@ export function controls(el, route, args, groups, placeholder) {
     const updated = { ...args, kind: select.value, q: input.value.trim() };
     if (args.kind !== select.value) {
       delete updated.creator;
+      delete updated.field;
+      delete updated.rank;
       if (route === "Connections") delete updated.year;
     }
     location.hash = link(route, updated);
