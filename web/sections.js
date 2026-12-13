@@ -85,7 +85,7 @@ function ranks(list, route) {
   return list
     .map(
       ([name, n]) =>
-        `<a class="ranking" href="${href(route, { kind: route === "Ads" ? "ads_viewed" : "login_activity", rank: name })}">${route === "Ads" ? avatar(name) : icon(["iPhone", "Android", "iPad"].includes(name) ? "smartphone" : "monitor", 18)}<span>${esc(name)}<svg viewBox="0 0 100 4" preserveAspectRatio="none"><rect width="100" height="4" rx="2"/><rect width="${(100 * n) / list[0][1]}" height="4" rx="2"/></svg></span><b>${num(n)}</b></a>`,
+        `<a class="ranking" href="${href(route, { kind: route === "Ads" ? "ads_viewed" : "login_activity", rank: name })}">${route === "Ads" ? avatar(name) : icon(["iPhone", "Android", "iPad"].includes(name) ? "smartphone" : "monitor", 18)}<span>${esc(name)}<svg aria-hidden="true"><rect width="100%" height="100%" rx="2.5"/><rect width="${(100 * n) / list[0][1]}%" height="100%" rx="2.5"/></svg></span><b>${num(n)}</b></a>`,
     )
     .join("");
 }
