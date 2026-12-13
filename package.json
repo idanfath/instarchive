@@ -1,0 +1,6 @@
+{
+  "name": "instagram-archive-tests",
+  "private": true,
+  "scripts": { "test": "node tests/browser.cjs" },
+  "devDependencies": { "playwright": "1.65.1" }
+}

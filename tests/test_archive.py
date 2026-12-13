@@ -1,0 +1,179 @@
+import sqlite3
+import tempfile
+import threading
+import unittest
+from http.client import HTTPConnection
+from pathlib import Path
+
+from archive.index import build, decode
+from archive.query import catalog, chats, compare, items, section_counts
+from archive.server import server
+from demo import sample, write
+
+
+class ArchiveTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.temp = tempfile.TemporaryDirectory()
+        cls.root = Path(cls.temp.name)
+        cls.old = sample(cls.root)
+        cls.new = sample(cls.root, new=True)
+        sample(cls.root, "zora")
+        write(
+            cls.new,
+            "connections/followers_and_following/followers_2.json",
+            [{"string_list_data": [{"value": "Téo"}]}],
+        )
+        write(
+            cls.old,
+            "connections/followers_and_following/following.json",
+            {"relationships_following": [{"title": "omitted"}]},
+        )
+        write(
+            cls.new,
+            "your_instagram_activity/messages/inbox/nara_123/message_2.json",
+            {
+                "messages": [
+                    {
+                        "timestamp_ms": 1000 + i,
+                        "sender_name": "Nara",
+                        "content": "Old notes",
+                    }
+                    for i in range(75)
+                ]
+            },
+        )
+        (cls.new / "photo").write_bytes(bytes.fromhex("ffd8ff001122"))
+        write(
+            cls.new,
+            "your_instagram_activity/media/posts_2.json",
+            [
+                {
+                    "media": [
+                        {"uri": "photo"},
+                        {"uri": "../outside.jpg"},
+                        {"uri": "https://example.org/image.jpg"},
+                    ],
+                    "title": "Café 🌻",
+                }
+            ],
+        )
+        (cls.root / "outside.jpg").write_bytes(b"external")
+        cls.before = {p: p.read_bytes() for p in cls.root.rglob("*") if p.is_file()}
+        build(cls.root)
+        cls.db = sqlite3.connect(cls.root / "archive.sqlite")
+        cls.db.row_factory = sqlite3.Row
+        cls.http = server(cls.root, 0)
+        cls.thread = threading.Thread(target=cls.http.serve_forever, daemon=True)
+        cls.thread.start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.http.shutdown()
+        cls.thread.join()
+        cls.http.server_close()
+        cls.db.close()
+        cls.temp.cleanup()
+
+    def test_immutable(self):
+        self.assertEqual(
+            self.before,
+            {
+                p: p.read_bytes()
+                for p in self.root.rglob("*")
+                if p.is_file() and p.name != "archive.sqlite"
+            },
+        )
+
+    def test_accounts_and_chunks(self):
+        self.assertEqual(
+            [s["account"] for s in catalog(self.db)], ["maya", "maya", "zora"]
+        )
+        self.assertEqual(chats(self.db, 2, {})[0]["total"], 77)
+        self.assertEqual(chats(self.db, 3, {})[0]["total"], 2)
+        self.assertEqual(
+            next(
+                s["total"]
+                for s in section_counts(self.db, 2)
+                if s["kind"] == "followers"
+            ),
+            3,
+        )
+
+    def test_history(self):
+        changes = {(c["kind"], c["change"]): c["total"] for c in compare(self.db, 2, 1)}
+        self.assertEqual(
+            changes,
+            {
+                ("followers", "Added"): 2,
+                ("followers", "Missing"): 1,
+                ("messages", "Added"): 76,
+                ("messages", "Missing"): 1,
+            },
+        )
+        self.assertEqual(
+            items(self.db, 1, {"difference": 2, "kind": "followers"})["items"][0][
+                "title"
+            ],
+            "rio",
+        )
+        self.assertEqual(chats(self.db, 2, {"merge": "1"})[0]["total"], 78)
+        self.assertEqual(
+            items(self.db, 2, {"merge": "1", "section": "Messages", "q": "sunri"})[
+                "items"
+            ][0]["snapshot"],
+            1,
+        )
+        with self.assertRaises(ValueError):
+            compare(self.db, 3, 1)
+        with self.assertRaises(ValueError):
+            compare(self.db, 1, 2)
+
+    def test_paging_and_search(self):
+        args = {"section": "Messages", "thread": "nara_123"}
+        page = items(self.db, 2, args)
+        self.assertTrue(page["more"])
+        last = items(self.db, 2, {**args, "offset": 60})
+        self.assertEqual(len(last["items"]), 17)
+        target = last["items"][-1]["id"]
+        context = items(self.db, 2, {**args, "jump": target})
+        self.assertIn(target, [x["id"] for x in context["items"]])
+        self.assertEqual(len(items(self.db, 2, {"q": "cafe"})["items"]), 1)
+        self.assertFalse(items(self.db, 3, {"q": "cafe"})["items"])
+        self.assertEqual(decode("🌻 café"), "🌻 café")
+        self.assertEqual(decode("café".encode().decode("latin1")), "café")
+
+    def request(self, path, headers=None):
+        conn = HTTPConnection("127.0.0.1", self.http.server_port)
+        try:
+            conn.request("GET", path, headers=headers or {})
+            response = conn.getresponse()
+            return response.status, response.read()
+        finally:
+            conn.close()
+
+    def test_serving(self):
+        self.assertEqual(self.request("/")[0], 200)
+        self.assertEqual(self.request("/content/archive.sqlite")[0], 404)
+        self.assertEqual(self.request("/../run.py")[0], 404)
+        self.assertEqual(self.request("/api/catalog", {"Host": "example.org"})[0], 403)
+        self.assertEqual(
+            self.request("/api/catalog", {"Sec-Fetch-Site": "cross-site"})[0], 403
+        )
+        media = items(self.db, 2, {"kind": "posts"})["items"][0]["media"]
+        self.assertEqual([a["type"] for a in media], ["image", "missing", "missing"])
+        path = f"/asset/{media[0]['id']}"
+        self.assertEqual(self.request(path, {"Range": "bytes=1-2"}), (206, b"\xd8\xff"))
+        self.assertEqual(self.request(path, {"Range": "bytes=-2"}), (206, b"\x11\x22"))
+        self.assertEqual(self.request(path, {"Range": "bytes=20-"})[0], 416)
+
+    def test_failed_rebuild_preserves_index(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            folder = sample(root)
+            build(root)
+            before = (root / "archive.sqlite").read_bytes()
+            (folder / "broken.json").write_text("{")
+            with self.assertRaises(ValueError):
+                build(root)
+            self.assertEqual((root / "archive.sqlite").read_bytes(), before)

@@ -171,6 +171,17 @@ async function records(route, args) {
 async function changes(args) {
   const list = older();
   if (!list.length) {
+    const latest = state.catalog.find((s) => s.account === snapshot().account);
+    if (latest.id !== state.sid) {
+      page.innerHTML =
+        empty(
+          "This is the earliest snapshot",
+          "Select a later export to see what changed.",
+          "git-compare-arrows",
+        ) +
+        `<a class="out" href="${link("Changes", { source: latest.id, older: state.sid })}">Compare with ${day(latest.day)} ${icon("arrow-right", 16)}</a>`;
+      return;
+    }
     page.innerHTML = empty(
       "One more export needed",
       "Add another JSON export for @" +
@@ -209,19 +220,17 @@ async function changes(args) {
     });
     $("#diff").innerHTML = data.items.map(rowHTML).join("") + pager(data);
     bindViewer(data.items);
-    page
-      .querySelectorAll("[data-offset]")
-      .forEach(
-        (b) =>
-          (b.onclick = () =>
-            (location.hash = link("Changes", {
-              ...base,
-              kind,
-              section,
-              change,
-              offset: b.dataset.offset,
-            }))),
-      );
+    page.querySelectorAll("[data-offset]").forEach(
+      (b) =>
+        (b.onclick = () =>
+          (location.hash = link("Changes", {
+            ...base,
+            kind,
+            section,
+            change,
+            offset: b.dataset.offset,
+          }))),
+    );
   }
 }
 async function insights(args) {

@@ -139,7 +139,7 @@ export function bindViewer(rows) {
     (b) =>
       (b.onclick = () => {
         index = records.findIndex((r) => r.id === +b.dataset.open);
-        slide = 0;
+        slide = Number(b.dataset.slide || 0);
         paint();
         viewer.showModal();
       }),
