@@ -39,7 +39,7 @@ The first launch creates an index. Later launches reuse it. Run `python3 run.py 
 - Search uses word prefixes within the selected snapshot. A message result opens its conversation at the matching message. Messages can also include earlier snapshots of the same account.
 - Changes lists added and missing records for shared categories. Click a group to inspect the records. Missing data can result from changed export settings, changed usernames, or unavailable content. An absent record alone cannot confirm deletion or an unfollow.
 - Connections match by username. Messages match by thread directory, time, sender, text, links and attachment names. Repeated identical entries retain their occurrence counts. Changes to exported text, links or filenames may produce separate versions. A private export can contain empty message records or external references without local files.
-- Insights counts dated records by month. Other export categories are presented as searchable lists. The viewer does not fetch missing media or contact Instagram. Opening an external link leaves the viewer.
+- Insights charts dated records by month and local time. Choose a metric and year, then hover, tap, or use the arrow keys on the timeline to read monthly totals. Message counts include both sides of a conversation. Audience & reach appears when the export contains Instagram reports and uses their own reporting dates. Other export categories are presented as searchable lists. The viewer does not fetch missing media or contact Instagram. Opening an external link leaves the viewer.
 
 ## Privacy and storage
 

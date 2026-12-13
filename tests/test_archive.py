@@ -6,7 +6,7 @@ from http.client import HTTPConnection
 from pathlib import Path
 
 from archive.index import build, decode
-from archive.query import catalog, chats, compare, items, section_counts
+from archive.query import catalog, chats, compare, insights, items, section_counts
 from archive.server import server
 from demo import sample, write
 
@@ -98,6 +98,21 @@ class ArchiveTest(unittest.TestCase):
                 if s["kind"] == "followers"
             ),
             3,
+        )
+
+    def test_insights_scope(self):
+        args = {"section": "Messages", "kind": "messages"}
+        all_time = insights(self.db, 2, args)
+        self.assertEqual(sum(m["total"] for m in all_time["months"]), 77)
+        self.assertEqual(sum(h["total"] for h in all_time["hours"]), 77)
+        self.assertEqual(all_time["chats"][0]["total"], 77)
+        period = insights(self.db, 2, {**args, "year": "2026"})
+        self.assertEqual(sum(h["total"] for h in period["hours"]), 2)
+        self.assertEqual(period["chats"][0]["total"], 2)
+        self.assertEqual(insights(self.db, 3, args)["chats"][0]["total"], 2)
+        self.assertEqual(
+            insights(self.db, 2, {"section": "Gallery", "kind": "stories"}),
+            {"hours": [], "months": [], "chats": []},
         )
 
     def test_history(self):

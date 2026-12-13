@@ -20,6 +20,7 @@ import {
   snapshot,
   state,
 } from "./ui.js";
+import { insights } from "./insights.js";
 import { gallery } from "./gallery.js";
 import { messages } from "./messages.js";
 
@@ -273,41 +274,6 @@ async function changes(args) {
           }))),
     );
   } else $("#diff").replaceChildren();
-}
-async function insights(args) {
-  const metrics = state.counts.filter((g) =>
-    [
-      "messages",
-      "stories",
-      "liked_posts",
-      "post_comments",
-      "saved_posts",
-      "login_activity",
-    ].includes(g.kind),
-  );
-  const metric = metrics.find((g) => g.kind === args.metric) || metrics[0];
-  if (!metric) return records("Insights", args);
-  const months = await api("months", {
-    section: metric.section,
-    kind: metric.kind,
-  });
-  const peak = Math.max(...months.map((m) => m.total));
-  if (!$("#metric"))
-    page.innerHTML = `<div class="tools"><h2>Monthly totals</h2><select aria-label="Metric" id="metric">${options(
-      metrics.map((m) => [m.kind, label(m.kind)]),
-      metric.kind,
-    )}</select></div>
- <div class="chart"></div>
- ${state.counts.some((g) => g.section === "Insights") ? '<h2>Exported insights</h2><div id="organic"></div>' : ""}`;
-  $("#metric").value = metric.kind;
-  $(".chart").innerHTML =
-    `${months.map((m) => `<div><span>${m.month}</span><progress value="${m.total}" max="${peak}"></progress><strong>${num(m.total)}</strong></div>`).join("")}`;
-  $("#metric").onchange = (e) =>
-    (location.hash = link("Insights", { metric: e.target.value }));
-  if ($("#organic") && !$("#organic").childElementCount) {
-    const data = await api("items", { section: "Insights" });
-    $("#organic").innerHTML = data.items.map(rowHTML).join("");
-  }
 }
 async function render() {
   state.controller?.abort();

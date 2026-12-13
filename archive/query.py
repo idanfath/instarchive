@@ -138,10 +138,46 @@ def compare(db, sid, older):
     return result
 
 
+def insights(db, sid, args):
+    params = [sid, args["section"], args["kind"]]
+    scope = "snapshot=? AND section=? AND kind=? AND stamp>0"
+    months = rows(
+        db,
+        f"""SELECT strftime('%Y-%m',stamp/1000,'unixepoch','localtime') month,
+        count(*) total FROM items WHERE {scope} GROUP BY month ORDER BY month""",
+        *params,
+    )
+    year = args.get("year", "")
+    if year and year in {r["month"][:4] for r in months}:
+        scope += (
+            " AND stamp>=unixepoch(?, 'utc')*1000 AND stamp<unixepoch(?, 'utc')*1000"
+        )
+        params.extend([year + "-01-01", str(int(year) + 1) + "-01-01"])
+    hours = rows(
+        db,
+        f"""SELECT strftime('%w%H',stamp/1000,'unixepoch','localtime') slot,
+        count(*) total FROM items WHERE {scope} GROUP BY slot""",
+        *params,
+    )
+    chats = []
+    if args["section"] == "Messages":
+        chats = rows(
+            db,
+            f"""SELECT ranked.thread,ranked.total,c.name FROM (
+        SELECT snapshot,thread,count(*) total FROM items WHERE {scope}
+        GROUP BY snapshot,thread ORDER BY total DESC,thread LIMIT 5
+        ) ranked JOIN chats c USING(snapshot,thread) ORDER BY ranked.total DESC,ranked.thread""",
+            *params,
+        )
+    return {"months": months, "hours": hours, "chats": chats}
+
+
 def query(db, route, args):
     if route == "catalog":
         return catalog(db)
     sid = int(args["sid"])
+    if route == "insights":
+        return insights(db, sid, args)
     if route == "counts":
         return section_counts(db, sid)
     if route == "chats":
