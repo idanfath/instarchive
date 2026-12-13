@@ -29,7 +29,7 @@ def search_phrase(q):
     return " AND ".join(f'"{word}"*' for word in words[:12])
 
 
-def scope(db, sid, merged):
+def scope(sid, merged):
     if not merged:
         return "items", []
     return (
@@ -41,7 +41,7 @@ def scope(db, sid, merged):
 
 
 def chats(db, sid, args):
-    source, params = scope(db, sid, args.get("merge"))
+    source, params = scope(sid, args.get("merge"))
     where = "" if params else "AND i.snapshot=?"
     return rows(
         db,
@@ -56,7 +56,7 @@ def chats(db, sid, args):
 
 def items(db, sid, args):
     merged = args.get("merge") and args.get("section") == "Messages"
-    source, params = scope(db, sid, merged)
+    source, params = scope(sid, merged)
     where = ["1"] if merged else ["i.snapshot=?"]
     if not merged:
         params.append(sid)
@@ -64,6 +64,17 @@ def items(db, sid, args):
         if args.get(key):
             where.append(f"i.{key}=?")
             params.append(args[key])
+    if args.get("difference"):
+        other = int(args["difference"])
+        if not db.execute(
+            "SELECT 1 FROM snapshots a JOIN snapshots b ON a.account=b.account WHERE a.id=? AND b.id=?",
+            (sid, other),
+        ).fetchone():
+            raise ValueError("Use snapshots of the same account")
+        where.append(
+            "NOT EXISTS (SELECT 1 FROM items b WHERE b.snapshot=? AND b.identity=i.identity)"
+        )
+        params.append(other)
     if args.get("q"):
         where.append("i.id IN (SELECT rowid FROM search WHERE search MATCH ?)")
         params.append(search_phrase(args["q"]))
@@ -96,7 +107,7 @@ def items(db, sid, args):
         for key in ("links", "media"):
             item[key] = json.loads(item[key])
         item.pop("identity")
-    return dict(items=result[:60], more=len(result) > 60, offset=offset)
+    return {"items": result[:60], "more": len(result) > 60, "offset": offset}
 
 
 def compare(db, sid, older):
@@ -111,8 +122,7 @@ def compare(db, sid, older):
         result.extend(
             rows(
                 db,
-                """SELECT i.section,i.kind,? change,count(*) total,
-        CASE WHEN i.section='Connections' THEN json_group_array(i.title) END names
+                """SELECT i.section,i.kind,? change,count(*) total
         FROM items i WHERE i.snapshot=? AND (i.section IN ('Gallery','Messages') OR
         (i.section='Connections' AND i.kind IN ('followers','following','close_friends','blocked_profiles')) OR
         (i.section='Activity' AND i.kind IN ('saved_posts','liked_posts','post_comments')))
