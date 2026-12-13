@@ -16,7 +16,7 @@ def needs_index(content):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Browse local Instagram JSON exports")
+    parser = argparse.ArgumentParser(description="Instarchive — Browse local Instagram JSON exports")
     parser.add_argument(
         "--content", type=Path, default=Path(__file__).resolve().parent / "content"
     )

@@ -49,7 +49,7 @@ function setupNavigation() {
   const s = snapshot();
   const accounts = [...new Set(state.catalog.map((a) => a.account))];
   $("#sidebar").innerHTML =
-    `<a class="brand" href="#Gallery"><img src="/mark.svg" alt="" width="34" height="34">Instagram <span>Archive</span></a>
+    `<a class="brand" href="#Gallery"><img src="/mark.svg" alt="" width="34" height="34">Instarchive</a>
  <nav>${Object.entries(routes)
    .map(([k, v]) => `<a href="#${k}">${icon(v, 22)}${names[k] || k}</a>`)
    .join("")}</nav>

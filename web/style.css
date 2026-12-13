@@ -142,13 +142,9 @@ p {
 .brand {
   min-height: 94px;
   padding-left: 9px;
-  font-size: 18px;
+  font-size: 23px;
   font-weight: 750;
   letter-spacing: -0.8px;
-}
-.brand span {
-  font-weight: 400;
-  margin-left: -5px;
 }
 nav {
   overflow-y: auto;
