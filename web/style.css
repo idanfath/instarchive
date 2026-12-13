@@ -453,15 +453,6 @@ option {
   min-width: 0;
   max-width: 100%;
 }
-.changes .tools label {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.changes > p {
-  max-width: 76ch;
-}
 .tools h2 {
   color: var(--fg);
 }
@@ -1096,22 +1087,6 @@ main:has(.messages) {
   * {
     transition: none !important;
   }
-}
-.differences {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 9px;
-  margin: 22px 0;
-}
-.differences a {
-  padding: 8px 14px;
-  background: var(--wash);
-  font-size: 14px;
-  border-radius: 18px;
-}
-.differences .chosen {
-  background: var(--soft);
-  color: var(--accent);
 }
 @media (max-width: 500px) {
   .tabs svg {

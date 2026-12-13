@@ -26,6 +26,8 @@ EXTENSIONS = {
     ".wav",
 }
 SCHEMA = """
+PRAGMA user_version=1;
+CREATE TABLE reactions(item INTEGER PRIMARY KEY, data TEXT);
 CREATE TABLE snapshots(id INTEGER PRIMARY KEY, account TEXT, name TEXT, bio TEXT, folder TEXT UNIQUE, day TEXT, source TEXT);
 CREATE TABLE files(snapshot INTEGER, section TEXT, kind TEXT, path TEXT, count INTEGER);
 CREATE TABLE items(id INTEGER PRIMARY KEY, snapshot INTEGER, section TEXT, kind TEXT, thread TEXT,
@@ -232,14 +234,14 @@ class Importer:
                 thread,
                 stamp,
                 title,
-                body.split("\n♡ ")[0],
+                body,
                 links,
                 [Path(p).name for p in paths if p],
             )
         digest = fingerprint(key)
         self.seen[digest] += 1
         identity = f"{digest}.{self.seen[digest]}"
-        self.db.execute(
+        return self.db.execute(
             "INSERT INTO items VALUES(NULL,?,?,?,?,?,?,?,?,?,?)",
             (
                 self.sid,
@@ -253,7 +255,7 @@ class Importer:
                 json.dumps(media),
                 identity,
             ),
-        )
+        ).lastrowid
 
     def messages(self, path, data):
         thread = path.parent.name
@@ -284,11 +286,12 @@ class Importer:
             if m.get("is_unsent"):
                 text.append("Unsent message")
             reactions = [
-                decode(r.get("reaction", "")) + " " + decode(r.get("actor", ""))
+                {
+                    "emoji": decode(r.get("reaction", "")),
+                    "actor": decode(r.get("actor", "")),
+                }
                 for r in m.get("reactions", [])
             ]
-            if reactions:
-                text.append("♡ " + ", ".join(reactions))
             paths = [
                 a.get("uri")
                 for k in ("photos", "videos", "audio_files", "gifs", "files")
@@ -306,7 +309,7 @@ class Importer:
                 ]
                 if isinstance(v, str) and v.startswith(("https://", "http://"))
             ]
-            self.add(
+            item = self.add(
                 "Messages",
                 "messages",
                 int(m["timestamp_ms"]),
@@ -316,6 +319,10 @@ class Importer:
                 paths,
                 thread,
             )
+            if reactions:
+                self.db.execute(
+                    "INSERT INTO reactions VALUES (?,?)", (item, json.dumps(reactions))
+                )
         return len(data["messages"])
 
     def load(self, path, data):

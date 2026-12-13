@@ -12,7 +12,6 @@ import {
   label,
   link,
   num,
-  older,
   options,
   page,
   pager,
@@ -20,6 +19,9 @@ import {
   snapshot,
   state,
 } from "./ui.js";
+import { connections } from "./connections.js";
+import { activity } from "./activity.js";
+import { changes } from "./changes.js";
 import { insights } from "./insights.js";
 import { gallery } from "./gallery.js";
 import { messages } from "./messages.js";
@@ -115,7 +117,6 @@ async function records(route, args) {
   const search = route === "Search";
   const groups = state.counts.filter((g) => g.section === route);
   const preferred = {
-    Connections: "followers",
     Account: "personal_information",
     Security: "login_activity",
   }[route];
@@ -193,88 +194,6 @@ async function records(route, args) {
           (location.hash = link(route, { ...args, offset: b.dataset.offset }))),
     );
 }
-async function changes(args) {
-  const list = older();
-  if (!list.length) {
-    const latest = state.catalog.find((s) => s.account === snapshot().account);
-    if (latest.id !== state.sid) {
-      page.innerHTML =
-        empty(
-          "This is the earliest snapshot",
-          "Select a later export to see what changed.",
-          "git-compare-arrows",
-        ) +
-        `<a class="out" href="${link("Changes", { source: latest.id, older: state.sid })}">Compare with ${day(latest.day)} ${icon("arrow-right", 16)}</a>`;
-      return;
-    }
-    page.innerHTML = empty(
-      "One more export needed",
-      "Add another JSON export for @" +
-        snapshot().account +
-        " in its own folder under content/ and run python3 run.py --rebuild. Select the newer snapshot to compare them.",
-      "git-compare-arrows",
-    );
-    return;
-  }
-  const id = list.find((a) => a.id === +args.older)?.id || list[0].id;
-  if (state.comparison?.older !== id || state.comparison?.sid !== state.sid) {
-    const changes = await api("compare", { older: id });
-    state.comparison = { sid: state.sid, older: id, changes };
-  }
-  const changes = state.comparison.changes;
-  const selection = changes.find(
-    (c) =>
-      c.change === args.change &&
-      c.kind === args.kind &&
-      c.section === args.section,
-  );
-  const base = { older: id, source: state.sid };
-  let data;
-  if (selection) {
-    const { change, kind, section } = selection;
-    const added = change === "Added";
-    data = await api("items", {
-      sid: added ? state.sid : id,
-      difference: added ? id : state.sid,
-      section,
-      kind,
-      offset: args.offset || 0,
-    });
-  }
-  if (!$("#older") || +$("#older").dataset.compared !== id) {
-    page.innerHTML = `<div class="tools"><label>Compare with <select id="older"><button type="button"><selectedcontent></selectedcontent></button>${options(
-      list.map(snapshotOption),
-      id,
-    )}</select></label></div>
-  <p>Only categories present in both exports are compared. Missing records can reflect changed export ranges or usernames. They don’t prove deletion or an unfollow.</p>
-  <div class="differences">${changes.map((c) => `<a class="${selection === c ? "chosen" : ""}" href="${esc(link("Changes", { ...base, kind: c.kind, section: c.section, change: c.change }))}">${esc(label(c.kind))} · ${num(c.total)} ${c.change.toLowerCase()}</a>`).join("") || empty("No differences in shared categories")}</div><div id="diff"></div>`;
-    $("#older").onchange = (e) =>
-      (location.hash = link("Changes", { older: e.target.value }));
-    $("#older").dataset.compared = id;
-  } else {
-    page
-      .querySelectorAll(".differences a")
-      .forEach((el, i) =>
-        el.classList.toggle("chosen", changes[i] === selection),
-      );
-  }
-  if (selection) {
-    const { change, kind, section } = selection;
-    $("#diff").innerHTML = data.items.map(rowHTML).join("") + pager(data);
-    bindViewer(data.items);
-    page.querySelectorAll("[data-offset]").forEach(
-      (b) =>
-        (b.onclick = () =>
-          (location.hash = link("Changes", {
-            ...base,
-            kind,
-            section,
-            change,
-            offset: b.dataset.offset,
-          }))),
-    );
-  } else $("#diff").replaceChildren();
-}
 async function render() {
   state.controller?.abort();
   state.controller = new AbortController();
@@ -295,6 +214,7 @@ async function render() {
   const switched = state.loaded !== s.id;
   localStorage.folder = s.folder;
   if (switched) {
+    state.views = new Map();
     state.comparison = null;
     syncAccount(s);
     page.replaceChildren();
@@ -310,6 +230,8 @@ async function render() {
   page.setAttribute("aria-busy", "true");
   try {
     if (route === "Gallery") await gallery(args);
+    else if (route === "Connections") await connections(args);
+    else if (route === "Activity") await activity(args);
     else if (route === "Messages") await messages(args);
     else if (route === "Changes") await changes(args);
     else if (route === "Insights") await insights(args);
@@ -317,7 +239,12 @@ async function render() {
     if (controller.signal.aborted) return;
     page.className = route.toLowerCase();
     state.offset = args.offset;
-    if (reset) window.scrollTo(0, 0);
+    if (reset) {
+      const target =
+        args.offset && page.querySelector("#diff-list,#feed,#directory");
+      if (target) target.scrollIntoView({ block: "start" });
+      else window.scrollTo(0, 0);
+    }
   } finally {
     if (!controller.signal.aborted) page.removeAttribute("aria-busy");
   }

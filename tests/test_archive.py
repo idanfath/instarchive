@@ -6,7 +6,16 @@ from http.client import HTTPConnection
 from pathlib import Path
 
 from archive.index import build, decode
-from archive.query import catalog, chats, compare, insights, items, section_counts
+from archive.query import (
+    catalog,
+    chats,
+    compare,
+    creator,
+    history,
+    insights,
+    items,
+    section_counts,
+)
 from archive.server import server
 from demo import sample, write
 
@@ -114,6 +123,24 @@ class ArchiveTest(unittest.TestCase):
             insights(self.db, 2, {"section": "Gallery", "kind": "stories"}),
             {"hours": [], "months": [], "chats": []},
         )
+
+    def test_date_jump_and_history_scope(self):
+        args = {"section": "Messages", "thread": "nara_123", "merge": "1"}
+        result = items(self.db, 2, {**args, "at": "1020"})
+        selected = next(row for row in result["items"] if row["id"] == result["target"])
+        self.assertEqual(selected["stamp"], 1020)
+        self.assertIsNone(items(self.db, 2, {**args, "at": "2000000000000"})["target"])
+        self.assertEqual(items(self.db, 2, {**args, "only": "media"})["items"], [])
+        self.assertEqual({r["id"] for r in history(self.db, 2)}, {1, 2})
+        self.assertEqual({r["id"] for r in history(self.db, 3)}, {3})
+
+    def test_activity_creators(self):
+        self.assertEqual(creator("Username: Example.1", ""), "example.1")
+        self.assertEqual(
+            creator("URL: https://example.org/", "Name: Maya\nUsername: Maya_1\nOwner"),
+            "maya_1",
+        )
+        self.assertEqual(creator("URL: https://example.org/", ""), "")
 
     def test_history(self):
         changes = {(c["kind"], c["change"]): c["total"] for c in compare(self.db, 2, 1)}

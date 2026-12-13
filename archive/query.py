@@ -1,5 +1,6 @@
 import json
 import re
+from collections import Counter
 
 
 def rows(db, sql, *params):
@@ -82,32 +83,52 @@ def items(db, sid, args):
         if args.get(key):
             where.append(f"i.stamp{op}?")
             params.append(int(args[key]))
-    if args.get("jump"):
-        jump = db.execute(
-            "SELECT stamp,id FROM items WHERE id=? AND snapshot=? AND thread=?",
-            (args["jump"], sid, args["thread"]),
+    if args.get("only") == "media":
+        where.append("i.media!='[]'")
+    if args.get("only") == "links":
+        where.append("i.links!='[]'")
+    if args.get("creator"):
+        db.create_function("creator", 2, creator)
+        where.append("lower(creator(i.title,i.body))=lower(?)")
+        params.append(args["creator"])
+    offset = max(0, int(args.get("offset", 0)))
+    target = None
+    if args.get("thread") and (args.get("jump") or args.get("at")):
+        if args.get("jump"):
+            condition = "i.id=?"
+            pivot = int(args["jump"])
+        else:
+            condition = "i.stamp>=?"
+            pivot = int(args["at"])
+        base = f"FROM {source} i WHERE {' AND '.join(where)}"
+        target = db.execute(
+            f"SELECT i.stamp,i.id {base} AND {condition} ORDER BY i.stamp,i.id LIMIT 1",
+            (*params, pivot),
         ).fetchone()
-        if jump:
+        if target:
             offset = max(
                 0,
                 db.execute(
-                    "SELECT count(*) FROM items WHERE snapshot=? AND thread=? AND (stamp,id)>(?,?)",
-                    (sid, args["thread"], *jump),
+                    f"SELECT count(*) {base} AND (i.stamp,i.id)>(?,?)",
+                    (*params, *target),
                 ).fetchone()[0]
                 - 18,
             )
-        else:
-            offset = 0
-    else:
-        offset = max(0, int(args.get("offset", 0)))
-    sql = f"""SELECT i.*,c.name AS chat FROM {source} i LEFT JOIN chats c ON c.snapshot=i.snapshot AND c.thread=i.thread
+    sql = f"""SELECT i.*,c.name AS chat,r.data AS reactions FROM {source} i LEFT JOIN chats c ON c.snapshot=i.snapshot AND c.thread=i.thread
+    LEFT JOIN reactions r ON r.item=i.id
     WHERE {" AND ".join(where)} ORDER BY i.stamp DESC,i.id DESC LIMIT 61 OFFSET ?"""
     result = rows(db, sql, *params, offset)
     for item in result:
         for key in ("links", "media"):
             item[key] = json.loads(item[key])
+        item["reactions"] = json.loads(item["reactions"] or "[]")
         item.pop("identity")
-    return {"items": result[:60], "more": len(result) > 60, "offset": offset}
+    return {
+        "target": target[1] if target else None,
+        "items": result[:60],
+        "more": len(result) > 60,
+        "offset": offset,
+    }
 
 
 def compare(db, sid, older):
@@ -172,10 +193,86 @@ def insights(db, sid, args):
     return {"months": months, "hours": hours, "chats": chats}
 
 
+def creator(title, body):
+    match = re.search(
+        r"(?:^|\n)Username: ([a-zA-Z0-9._]+)(?:\n|$)", title + "\n" + body
+    )
+    return (
+        match[1].lower()
+        if match
+        else title.lower()
+        if re.fullmatch(r"[a-zA-Z0-9._]+", title)
+        else ""
+    )
+
+
+def activity(db, sid):
+    days = rows(
+        db,
+        """SELECT date(stamp/1000,'unixepoch','localtime') day,kind,count(*) total
+        FROM items WHERE snapshot=? AND section='Activity' AND stamp>0 GROUP BY day,kind ORDER BY day""",
+        sid,
+    )
+    by_year = {}
+    for year, title, body in db.execute(
+        """SELECT strftime('%Y',stamp/1000,'unixepoch','localtime'),title,body FROM items
+            WHERE snapshot=? AND section='Activity' AND kind='liked_posts' AND stamp>0""",
+        (sid,),
+    ):
+        user = creator(title, body)
+        if user:
+            by_year.setdefault(year, Counter())[user] += 1
+    return {"days": days, "leaders": {k: v.most_common(5) for k, v in by_year.items()}}
+
+
+def collections(db, sid):
+    groups = []
+    for row in rows(
+        db,
+        """SELECT title,body,links,stamp FROM items WHERE snapshot=? AND section='Activity'
+        AND kind='saved_collections' ORDER BY id""",
+        sid,
+    ):
+        if row["title"] == "Collection":
+            groups.append({"name": row["body"].removeprefix("Name: "), "items": []})
+        else:
+            if not groups:
+                groups.append({"name": "Other saved items", "items": []})
+            row["links"] = json.loads(row["links"])
+            groups[-1]["items"].append(row)
+    return groups
+
+
+def history(db, sid):
+    return rows(
+        db,
+        """SELECT s.id,s.day,s.folder,f.section,f.kind,sum(f.count) total
+        FROM snapshots s JOIN files f ON f.snapshot=s.id
+        WHERE s.account=(SELECT account FROM snapshots WHERE id=?)
+        AND ((f.section='Connections' AND f.kind IN ('followers','following','close_friends','blocked_profiles'))
+        OR f.section IN ('Gallery','Messages') OR (f.section='Activity' AND f.kind IN ('saved_posts','liked_posts','post_comments')))
+        GROUP BY s.id,f.section,f.kind ORDER BY s.day,s.id""",
+        sid,
+    )
+
+
 def query(db, route, args):
     if route == "catalog":
         return catalog(db)
     sid = int(args["sid"])
+    if route == "connections":
+        return rows(
+            db,
+            """SELECT title,stamp,kind,links FROM items WHERE snapshot=? AND section='Connections'
+            AND kind IN ('followers','following') ORDER BY stamp DESC,id DESC""",
+            sid,
+        )
+    if route == "activity":
+        return activity(db, sid)
+    if route == "collections":
+        return collections(db, sid)
+    if route == "history":
+        return history(db, sid)
     if route == "insights":
         return insights(db, sid, args)
     if route == "counts":

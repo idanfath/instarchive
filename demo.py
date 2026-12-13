@@ -114,10 +114,90 @@ def sample(root, username="maya", new=False):
     return folder
 
 
+def extra_data(folder, new):
+    base = "connections/followers_and_following/"
+    names = (
+        ["nara", "adi", "putri", "bayu", "sari", "hana", "dina"]
+        if new
+        else ["nara", "rio", "putri", "bayu", "sari"]
+    )
+    write(
+        folder,
+        base + "followers_1.json",
+        [
+            {
+                "string_list_data": [
+                    {"value": name, "timestamp": 1642500000 + i * 18900000}
+                ]
+            }
+            for i, name in enumerate(names)
+        ],
+    )
+    write(
+        folder,
+        base + "following.json",
+        {
+            "relationships_following": [
+                {
+                    "title": name,
+                    "string_list_data": [{"timestamp": 1642000000 + i * 22400000}],
+                }
+                for i, name in enumerate(["nara", "putri", "sari", "dimas", "raka"])
+            ]
+        },
+    )
+    path = "your_instagram_activity/messages/inbox/nara_123/message_1.json"
+    thread = json.loads((folder / path).read_text())
+    coffee = next(m for m in thread["messages"] if "coffee" in m["content"])
+    coffee["reactions"] = [{"actor": "Nara", "reaction": "❤️"}]
+    coffee["photos"] = [{"uri": "media/hike2.png"}]
+    coffee["share"] = {"link": "https://example.org/trails"}
+    write(folder, path, thread)
+    posts = [
+        {
+            "timestamp": 1735862400 + i * 270000,
+            "label_values": [
+                {
+                    "label": "Username",
+                    "value": ["nara", "trails", "nara", "hilltop", "sunrise"][i % 5],
+                    "href": f"https://example.org/p/{i}",
+                }
+            ],
+        }
+        for i in range(128 if new else 119)
+    ]
+    write(folder, "your_instagram_activity/likes/liked_posts.json", posts)
+    write(
+        folder,
+        "your_instagram_activity/saved/saved_collections.json",
+        {
+            "saved_saved_collections": [
+                {
+                    "title": "Collection",
+                    "string_map_data": {
+                        "Name": {"value": "Trail ideas"},
+                        "Creation Time": {"timestamp": 1735862400},
+                    },
+                },
+                {
+                    "string_map_data": {
+                        "Name": {
+                            "value": "trails",
+                            "href": "https://example.org/trails",
+                        },
+                        "Added Time": {"timestamp": 1735862600},
+                    }
+                },
+            ]
+        },
+    )
+
+
 def generate(root):
     pictures = [landscape(i) for i in range(12)]
     for new in [False, True]:
         folder = sample(root, new=new)
+        extra_data(folder, new)
         (folder / "media").mkdir()
         stories = []
         for n, data in enumerate(pictures[: 12 if new else 9]):

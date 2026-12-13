@@ -1,8 +1,18 @@
 import argparse
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
 from archive.index import build
 from archive.server import server
+
+
+def needs_index(content):
+    path = content / "archive.sqlite"
+    if not path.exists():
+        return True
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        return db.execute("PRAGMA user_version").fetchone()[0] < 1
 
 
 def main():
@@ -16,11 +26,7 @@ def main():
     )
     parser.add_argument("--index-only", action="store_true")
     args = parser.parse_args()
-    if (
-        args.index_only
-        or args.rebuild
-        or not (args.content / "archive.sqlite").exists()
-    ):
+    if args.index_only or args.rebuild or needs_index(args.content):
         build(args.content)
     if not args.index_only:
         with server(args.content, args.port) as http:

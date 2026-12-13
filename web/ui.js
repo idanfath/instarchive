@@ -136,9 +136,9 @@ viewer.onkeydown = (e) => {
   if (e.key === "ArrowLeft") move(-1);
 };
 viewer.onclose = () => viewer.replaceChildren();
-export function bindViewer(rows) {
+export function bindViewer(rows, root = page) {
   records = rows.filter((r) => r.media.length);
-  page.querySelectorAll("[data-open]").forEach(
+  root.querySelectorAll("[data-open]").forEach(
     (b) =>
       (b.onclick = () => {
         index = records.findIndex((r) => r.id === +b.dataset.open);
