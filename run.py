@@ -12,7 +12,7 @@ def needs_index(content):
     if not path.exists():
         return True
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
-        return db.execute("PRAGMA user_version").fetchone()[0] < 1
+        return db.execute("PRAGMA user_version").fetchone()[0] < 2
 
 
 def main():

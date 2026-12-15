@@ -40,8 +40,10 @@ export const options = (list, value) =>
 export const link = (page, args = {}) =>
   "#" + page + "?" + new URLSearchParams(args);
 export const page = $("#page");
-export const state = { catalog: [], counts: [], sid: 0 };
+export const state = { catalog: [], counts: [], sid: 0, combined: false };
 export const snapshot = () => state.catalog.find((s) => s.id === state.sid);
+export const accountSnapshots = (account = snapshot()?.account) =>
+  state.catalog.filter((s) => s.account === account);
 export const older = () =>
   state.catalog.filter(
     (s) =>
@@ -49,6 +51,13 @@ export const older = () =>
       (s.day < snapshot().day ||
         (s.day === snapshot().day && s.id < state.sid)),
   );
+export function olderExport(row) {
+  if (!state.combined || !row?.snapshot || row.snapshot === state.sid)
+    return "";
+  const snap = state.catalog.find((s) => s.id === row.snapshot);
+  if (!snap) return "";
+  return (row.copies > 1 ? "Last in " : "Only in ") + day(snap.day) + " export";
+}
 export const count = (section, kind) =>
   state.counts.find((r) => r.section === section && r.kind === kind)?.total ||
   0;
@@ -61,8 +70,16 @@ export function fail(error) {
     );
 }
 export async function api(route, args = {}) {
+  const params = { sid: state.sid };
+  if (
+    state.combined &&
+    !args.sid &&
+    !args.difference &&
+    !["catalog", "compare", "history"].includes(route)
+  )
+    params.combined = "1";
   const response = await fetch(
-    "/api/" + route + "?" + new URLSearchParams({ sid: state.sid, ...args }),
+    "/api/" + route + "?" + new URLSearchParams({ ...params, ...args }),
     { signal: state.controller.signal },
   );
   if (!response.ok)
@@ -98,7 +115,8 @@ export function rowHTML(r) {
   const jump = r.thread
     ? link("Messages", { thread: r.thread, jump: r.id, source: r.snapshot })
     : "";
-  return `<article class="record"><div><small>${esc(r.chat || label(r.kind))} · ${date(r.stamp)} ${r.stamp ? time(r.stamp) : ""}</small><strong>${esc(heading)}</strong>${r.body ? `<p>${esc(r.body)}</p>` : ""}
+  const origin = olderExport(r);
+  return `<article class="record"><div><small>${esc(r.chat || label(r.kind))} · ${date(r.stamp)} ${r.stamp ? time(r.stamp) : ""}${origin ? ` · <span class="origin">${esc(origin)}</span>` : ""}</small><strong>${esc(heading)}</strong>${r.body ? `<p>${esc(r.body)}</p>` : ""}
  ${links(r)}${jump ? `<a class="out" href="${esc(jump)}">View conversation ${icon("arrow-right", 15)}</a>` : ""}
  </div>${r.media.length ? `<button class="mini" data-open="${r.id}" aria-label="Open media">${asset(r.media[0], true)}</button>` : ""}</article>`;
 }
@@ -112,9 +130,10 @@ function paint() {
   const row = records[index],
     a = row.media[slide];
   const story = row.section === "Gallery" && row.kind === "stories";
+  const origin = olderExport(row);
   viewer.innerHTML = `<div class="lightbox">
   ${story ? '<progress id="story-progress" max="1" value="0" aria-label="Story progress"></progress>' : ""}
- <div class="lightbar"><span>${date(row.stamp)} · ${time(row.stamp)}</span><span>${story ? '<button id="playback" aria-label="Pause story"></button>' : ""}<button id="metadata" aria-label="Media details" aria-expanded="false">${icon("info")}</button>${a?.id ? `<a href="/original/${a.id}" aria-label="Download original" download>${icon("download")}</a>` : ""}<button aria-label="Close viewer" data-action="close">${icon("x", 25)}</button></span></div>
+ <div class="lightbar"><span>${date(row.stamp)} · ${time(row.stamp)}${origin ? ` · <span class="origin">${esc(origin)}</span>` : ""}</span><span>${story ? '<button id="playback" aria-label="Pause story"></button>' : ""}<button id="metadata" aria-label="Media details" aria-expanded="false">${icon("info")}</button>${a?.id ? `<a href="/original/${a.id}" aria-label="Download original" download>${icon("download")}</a>` : ""}<button aria-label="Close viewer" data-action="close">${icon("x", 25)}</button></span></div>
  <div class="stage"><button aria-label="Previous" data-action="prev" ${!index && !slide ? "disabled" : ""}>${icon("chevron-left", 28)}</button>
  <div class="frame">${asset(a)}</div>
  <button aria-label="Next" data-action="next" ${index === records.length - 1 && slide === row.media.length - 1 ? "disabled" : ""}>${icon("chevron-right", 28)}</button></div>
@@ -133,6 +152,7 @@ function paint() {
         : null,
       date(row.stamp),
       time(row.stamp),
+      origin || null,
     ]
       .filter(Boolean)
       .join(" · ");

@@ -513,6 +513,45 @@ option {
 .type svg {
   fill: #fff;
 }
+.tileorigin {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 99px;
+  background: #0009;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 550;
+  max-width: calc(100% - 16px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.origin {
+  color: var(--accent);
+  font-weight: 550;
+}
+.lightbar .origin {
+  color: #ded8f8;
+}
+.scope-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+  padding-bottom: 14px;
+}
+.scope-note .out {
+  margin: 0 0 0 4px;
+  font-size: 13px;
+}
 .unavailable,
 .empty {
   display: flex;

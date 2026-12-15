@@ -2,6 +2,7 @@ import {
   $,
   api,
   avatar,
+  day,
   empty,
   esc,
   icon,
@@ -10,6 +11,7 @@ import {
   num,
   options,
   page,
+  snapshot,
   state,
 } from "./ui.js";
 
@@ -228,7 +230,7 @@ function audience(items) {
       items.map((i) => i.title.replace(/^Date Range: /, "")).filter(Boolean),
     ),
   ];
-  return `<section class="audience"><div class="report-date">${icon("calendar-days", 18)}${esc(ranges.join(" · ") || "Instagram report")}</div>
+  return `<section class="audience"><div class="report-date">${icon("calendar-days", 18)}${esc(ranges.join(" · ") || "Instagram report")}${state.combined ? ` · Latest snapshot (${day(snapshot().day)})` : ""}</div>
  <div class="overview">${ring}<div class="totals">${stats.map(([fields, k, i]) => `<div>${icon(i, 18)}<span>${esc(k)}</span><strong>${formatted(fields[k])}</strong></div>`).join("")}</div></div>
  <div class="patterns">${cities.length ? `<div>${heading("users", "Top cities")}${bars(cities, true)}</div>` : ""}${ages.length ? `<div>${heading("circle-user-round", "Follower ages")}${bars(ages, true)}</div>` : ""}</div>
  ${items

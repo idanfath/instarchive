@@ -3,6 +3,7 @@ import {
   api,
   avatar,
   date,
+  day,
   empty,
   esc,
   icon,
@@ -10,6 +11,8 @@ import {
   num,
   page,
   rowHTML,
+  snapshot,
+  state,
 } from "./ui.js";
 import { cached, href, title, showRows, controls, byKind } from "./explore.js";
 
@@ -142,7 +145,10 @@ export async function connections(args) {
       offset: args.offset || 0,
     });
   if (!$("#network")) {
-    page.innerHTML = `<section id="network" class="feature"><div class="duo">${groups.length && people.length ? breakdown(groups, kind) : ""}${history(rows)}</div><div id="network-tools"></div><div id="year-filter"></div><div id="directory"></div></section>`;
+    const note = state.combined
+      ? `<p class="scope-note">${icon("history", 15)}Showing latest snapshot (${day(snapshot().day)}) — connections are point-in-time. <a class="out" href="#Changes">Compare snapshots ${icon("arrow-right", 14)}</a></p>`
+      : "";
+    page.innerHTML = `<section id="network" class="feature">${note}<div class="duo">${groups.length && people.length ? breakdown(groups, kind) : ""}${history(rows)}</div><div id="network-tools"></div><div id="year-filter"></div><div id="directory"></div></section>`;
     for (const b of page.querySelectorAll("[data-list]"))
       b.onclick = () =>
         (location.hash = link("Connections", {

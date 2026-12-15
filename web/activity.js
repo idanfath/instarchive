@@ -10,6 +10,7 @@ import {
   link,
   links,
   num,
+  olderExport,
   options,
   page,
   rowHTML,
@@ -77,7 +78,8 @@ function activityRow(r) {
         .map((v) => v.slice(6))
         .join(", ")
     : r.body;
-  return `<article class="action-row"><span>${icon(symbols[r.kind], 18)}</span><div><small>${esc(label(r.kind))} · ${date(r.stamp)} ${r.stamp ? time(r.stamp) : ""}</small><strong>${esc(heading)}</strong>${body ? `<p>${esc(body)}</p>` : ""}</div>${links(r)}</article>`;
+  const origin = olderExport(r);
+  return `<article class="action-row"><span>${icon(symbols[r.kind], 18)}</span><div><small>${esc(label(r.kind))} · ${date(r.stamp)} ${r.stamp ? time(r.stamp) : ""}${origin ? ` · <span class="origin">${esc(origin)}</span>` : ""}</small><strong>${esc(heading)}</strong>${body ? `<p>${esc(body)}</p>` : ""}</div>${links(r)}</article>`;
 }
 async function collectionView(args) {
   const groups = await cached("collections");

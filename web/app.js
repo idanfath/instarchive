@@ -1,6 +1,7 @@
 import { records } from "./sections.js";
 import {
   $,
+  accountSnapshots,
   api,
   avatar,
   day,
@@ -59,8 +60,10 @@ function setupNavigation() {
    s.account,
  )}</select></label></div>`;
   $("#account").disabled = accounts.length === 1;
-  $("#account").onchange = (e) =>
-    select(state.catalog.find((a) => a.account === e.target.value).id);
+  $("#account").onchange = (e) => {
+    const snaps = accountSnapshots(e.target.value);
+    select(snaps[0].id, snaps.length > 1);
+  };
   function themeButton() {
     const dark = document.documentElement.dataset.theme === "dark";
     $("#theme").innerHTML =
@@ -76,7 +79,10 @@ function setupNavigation() {
   $("#bar").innerHTML =
     `<button id="menu" aria-label="Menu" aria-controls="sidebar" aria-expanded="false">${icon("menu", 25)}</button><h1></h1>
  <label class="picker snapshot">${icon("history", 18)}<select aria-label="Snapshot" id="snapshot"></select></label>`;
-  $("#snapshot").onchange = (e) => select(+e.target.value);
+  $("#snapshot").onchange = (e) => {
+    if (e.target.value === "combined") select(accountSnapshots()[0].id, true);
+    else select(+e.target.value, false);
+  };
   $("#menu").onclick = () =>
     setDrawer(!document.body.classList.contains("open"));
 }
@@ -91,14 +97,17 @@ function snapshotOption(a) {
   return [a.id, day(a.day) + (duplicate ? " · " + a.folder : "")];
 }
 function syncAccount(s) {
+  const snaps = accountSnapshots(s.account);
   $("#account").value = s.account;
   $(".account .avatar").textContent = s.account[0].toUpperCase();
   $(".account span:nth-child(2)").textContent = "@" + s.account;
+  const list = snaps.map(snapshotOption);
+  if (snaps.length > 1) list.unshift(["combined", `Combined (${snaps.length})`]);
   $("#snapshot").innerHTML = options(
-    state.catalog.filter((a) => a.account === s.account).map(snapshotOption),
-    s.id,
+    list,
+    state.combined && snaps.length > 1 ? "combined" : s.id,
   );
-  $("#snapshot").disabled = $("#snapshot").length === 1;
+  $("#snapshot").disabled = snaps.length === 1;
 }
 function highlight(route) {
   const current = $("nav [aria-current]");
@@ -121,12 +130,15 @@ async function render() {
     state.catalog.some(
       (a) => a.id === +args.source && a.account === snapshot().account,
     )
-  )
+  ) {
     state.sid = +args.source;
+    state.combined = false;
+  }
   const s = snapshot();
   highlight(route);
-  const switched = state.loaded !== s.id;
-  localStorage.folder = s.folder;
+  const viewKey = state.combined ? "combined:" + s.id : String(s.id);
+  const switched = state.loaded !== viewKey;
+  localStorage.folder = state.combined ? "combined:" + s.account : s.folder;
   if (switched) {
     state.views = new Map();
     state.comparison = null;
@@ -134,7 +146,7 @@ async function render() {
     page.replaceChildren();
     page.removeAttribute("data-list");
     state.counts = await api("counts");
-    state.loaded = s.id;
+    state.loaded = viewKey;
   }
   const reset =
     switched ||
@@ -165,8 +177,9 @@ async function render() {
     if (!controller.signal.aborted) page.removeAttribute("aria-busy");
   }
 }
-function select(id) {
+function select(id, combined = false) {
   state.sid = id;
+  state.combined = combined && accountSnapshots().length > 1;
   history.replaceState(null, "", "#Gallery");
   render().catch(fail);
 }
@@ -181,10 +194,24 @@ async function start() {
     );
     return;
   }
-  state.sid = (
-    state.catalog.find((a) => a.folder === localStorage.folder) ||
-    state.catalog[0]
-  ).id;
+  const saved = localStorage.folder || "";
+  if (saved.startsWith("combined:")) {
+    const snaps = accountSnapshots(saved.slice(9));
+    if (snaps.length) {
+      state.sid = snaps[0].id;
+      state.combined = snaps.length > 1;
+    }
+  }
+  if (!state.sid) {
+    const match = state.catalog.find((a) => a.folder === saved);
+    if (match) {
+      state.sid = match.id;
+      state.combined = false;
+    } else {
+      state.sid = state.catalog[0].id;
+      state.combined = accountSnapshots().length > 1;
+    }
+  }
   setupNavigation();
   history.scrollRestoration = "manual";
   window.onhashchange = () => render().catch(fail);

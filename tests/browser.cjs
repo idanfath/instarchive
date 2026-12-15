@@ -32,7 +32,30 @@ async function test() {
     p.on("request", (r) => requests.push(new URL(r.url()).pathname));
     await p.goto(url);
     await p.waitForSelector(".tile");
-    assert.equal(await p.locator(".tile").count(), 12);
+    assert.equal(await p.inputValue("#snapshot"), "combined");
+    assert.equal(await p.locator(".tile").count(), 13);
+    assert.equal(await p.locator(".tileorigin").count(), 1);
+    assert.equal(await p.locator(".tile .unavailable").count(), 0);
+    // All 13 story thumbnails load (including media fallback for hike0.png missing in newer snapshot)
+    await p.waitForFunction(() => {
+      const imgs = [...document.querySelectorAll(".tile img")];
+      return imgs.length === 13 && imgs.every((img) => img.complete && img.naturalWidth > 0);
+    });
+    // Check older-only story origin badge inside lightbox
+    await p.locator(".tile:has(.tileorigin)").click();
+    await p.waitForSelector("dialog .lightbar .origin");
+    assert.match(await p.innerText("dialog .lightbar .origin"), /Only in 14 Jan 2026 export/);
+    await p.click("#metadata");
+    assert.match(await p.innerText("#properties"), /Only in 14 Jan 2026 export/);
+    await p.keyboard.press("Escape");
+    // Switch to latest single snapshot: 12 stories, no origin badges, missing hike0.png unavailable
+    await p.selectOption("#snapshot", { index: 1 });
+    await p.waitForFunction(() => document.querySelectorAll(".tile").length === 12);
+    assert.equal(await p.locator(".tileorigin").count(), 0);
+    assert.equal(await p.locator(".tile .unavailable").count(), 1);
+    // Switch back to Combined
+    await p.selectOption("#snapshot", "combined");
+    await p.waitForFunction(() => document.querySelectorAll(".tile").length === 13);
     const nav = await p.locator("nav").elementHandle();
     const tabs = await p.locator(".tabs").elementHandle();
     const snapshot = await p.locator("#snapshot").elementHandle();
@@ -81,7 +104,7 @@ async function test() {
     await p.click("#theme");
     await p.click('nav a[href="#Insights"]');
     await p.waitForSelector(".trace");
-    assert.equal(await p.locator("#volume strong").innerText(), "2");
+    assert.equal(await p.locator("#volume strong").innerText(), "3");
     assert.equal(await p.locator(".heat button").count(), 84);
     await p.locator(".trace").press("End");
     assert.equal(await p.locator(".trace").getAttribute("aria-valuenow"), "2");
@@ -89,13 +112,14 @@ async function test() {
     assert.equal(await p.locator(".monthly dd").count(), 2);
     await p.click('[data-metric="stories"]');
     await p.waitForSelector(".patterns .ranks");
-    assert.equal(await p.locator("#volume strong").innerText(), "12");
-    assert.equal(await p.locator(".trace").getAttribute("aria-valuemax"), "1");
+    assert.equal(await p.locator("#volume strong").innerText(), "13");
+    assert.equal(await p.locator(".trace").getAttribute("aria-valuemax"), "2");
     assert.equal(await p.locator("#analysis .tabs").count(), 0);
     await p.goBack();
     await p.waitForSelector(".ranking");
     await p.click('nav a[href="#Connections"]');
     await p.waitForSelector(".person");
+    assert.match(await p.innerText(".scope-note"), /latest snapshot/i);
     assert.deepEqual(await p.locator(".segments b").allInnerTexts(), [
       "3",
       "4",
@@ -128,6 +152,8 @@ async function test() {
     await p.click('.tabs a[href*="collections"]');
     await p.waitForSelector("#saved");
     assert.equal(await p.locator("#saved h2").innerText(), "Trail ideas");
+    assert.equal(await p.locator("#saved .action-row").count(), 2);
+    assert.match(await p.innerText("#saved .origin"), /Only in 14 Jan 2026 export/);
     await p.click('nav a[href="#Changes"]');
     assert.ok(await nav.evaluate((el) => el.isConnected));
     assert.ok(await snapshot.evaluate((el) => el.isConnected));
@@ -140,11 +166,11 @@ async function test() {
     assert.match(await p.locator(".target").innerText(), /Sunrise/);
     await p.reload();
     await p.waitForSelector(".target");
-    await p.selectOption("#snapshot", { index: 0 });
+    await p.selectOption("#snapshot", "combined");
     await p.waitForSelector(".tile");
     await p.click('nav a[href="#Messages"]');
-    await p.getByText("Include earlier messages").click();
-    await p.getByText("Show this snapshot only").waitFor();
+    await p.waitForSelector(".chat");
+    assert.equal(await p.getByText("Include earlier messages").count(), 0);
     await p.fill("#filter", "Nar");
     const people = await p.locator("#people").elementHandle();
     const chat = await p.locator(".chat").first().elementHandle();
@@ -152,6 +178,7 @@ async function test() {
     await chat.click();
     await p.waitForSelector(".message");
     assert.equal(await p.locator(".message").count(), 3);
+    assert.match(await p.innerText(".message .origin"), /Only in 14 Jan 2026 export/);
     assert.ok(await people.evaluate((el) => el.isConnected));
     assert.ok(await chat.evaluate((el) => el.isConnected));
     assert.equal(await p.inputValue("#filter"), "Nar");
@@ -257,6 +284,56 @@ async function test() {
     await p.click(".to-latest");
     await p.waitForSelector("#m600");
     assert.deepEqual(errors, []);
+
+    // Verify single-snapshot account looks and behaves unchanged (no Combined option)
+    const single = spawn(
+      "python3",
+      [
+        "-c",
+        "import tempfile; from pathlib import Path; from demo import sample; from archive.index import build; from archive.server import server\n" +
+          "with tempfile.TemporaryDirectory() as t:\n" +
+          "  r = Path(t); sample(r, 'zora'); build(r)\n" +
+          "  with server(r, 0) as h:\n" +
+          "    print(f'http://127.0.0.1:{h.server_port}', flush=True)\n" +
+          "    try: h.serve_forever()\n" +
+          "    except KeyboardInterrupt: pass\n",
+      ],
+      { stdio: ["ignore", "pipe", "inherit"] },
+    );
+    try {
+      let singleUrl;
+      for await (const line of createInterface({ input: single.stdout }))
+        if (line.startsWith("http://")) {
+          singleUrl = line;
+          break;
+        }
+      const sp = await browser.newPage();
+      sp.setDefaultTimeout(8000);
+      const sErrors = [];
+      sp.on("pageerror", (e) => sErrors.push(e.message));
+      sp.on("response", (r) => {
+        if (r.status() >= 400) sErrors.push(String(r.status()));
+      });
+      await sp.goto(singleUrl);
+      await sp.waitForSelector("#snapshot");
+      assert.equal(await sp.locator("#snapshot").isDisabled(), true);
+      assert.equal(await sp.locator("#snapshot option").count(), 1);
+      assert.equal(await sp.locator('#snapshot option[value="combined"]').count(), 0);
+      await sp.click('nav a[href="#Connections"]');
+      await sp.waitForSelector("#network");
+      assert.equal(await sp.locator(".scope-note").count(), 0);
+      await sp.click('nav a[href="#Messages"]');
+      await sp.waitForSelector(".chat");
+      assert.equal(await sp.getByText("Include earlier messages").count(), 0);
+      assert.deepEqual(sErrors, []);
+      await sp.close();
+    } finally {
+      if (single.exitCode === null) {
+        const stopped = once(single, "exit");
+        single.kill("SIGINT");
+        await stopped;
+      }
+    }
     console.log("Browser checks passed");
   } finally {
     await browser?.close();

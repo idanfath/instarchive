@@ -56,7 +56,9 @@ content/
     └── …
 ```
 
-On later visits, run `python3 run.py`. Stop the viewer and rebuild after adding or removing snapshots. Choose an account in the sidebar and a snapshot date at the top of the page.
+On later visits, run `python3 run.py`. Stop the viewer and rebuild after adding or removing snapshots. Choose an account in the sidebar and either **Combined** or an individual snapshot date at the top of the page.
+
+When an account has multiple snapshots, Instarchive opens in **Combined** view by default: messages, archive media (stories, posts, reels, archived and recently deleted), likes, saved items, comments, security events, ads/watch history, Threads activity and profile changes are deduplicated across exports so items removed before a newer export still appear (marked with the older export date). If a media file is missing from a newer export but exists in an older one, the viewer serves the older file automatically without modifying your folders on disk. Point-in-time sections (**Connections**, **Insights** audience reports, **Threads** followers/following, and current profile details) always reflect the latest snapshot in Combined view; use **Changes** or switch the top picker to a specific date to inspect or compare individual snapshots. Accounts with a single snapshot work unchanged.
 
 <details>
 <summary><strong>Snapshot dates, account names and server options</strong></summary>
@@ -87,7 +89,7 @@ All screenshots use fictional accounts and generated media. Click any image for 
 ### Find a moment
 
 - **Search** accepts word prefixes, quoted phrases and emoji. Narrow results by date, section, media or links. Open a message result to see the surrounding conversation.
-- **Messages** can include earlier snapshots of the same account. Open conversation details to browse shared files and links or jump to the first message on or after a date.
+- **Messages** combines conversations across snapshots in Combined view (even when a contact changed their username and folder name), or lets you toggle earlier snapshots while inspecting a single date. Open conversation details to browse shared files and links or jump to the first message on or after a date.
 - **Archive** plays stories automatically unless reduced motion is enabled. Pause playback, inspect media details or download the original file.
 
 | Shortcut | Action |
@@ -104,7 +106,7 @@ All screenshots use fictional accounts and generated media. Click any image for 
 - **Ads & topics** ranks advertisers by recorded views and includes watch history and off-Meta activity. **Threads** groups posts, replies, likes, saved threads and viewing history when present.
 
 > [!NOTE]
-> A missing record alone cannot confirm a deletion or unfollow. Export settings and username changes affect comparisons. Connections match by username. Messages match by thread directory, time, sender, text, links and attachment names. Repeated identical messages retain their occurrence counts.
+> A missing record alone cannot confirm a deletion or unfollow. Export settings and username changes affect comparisons. Connections match by username. Messages match by numeric thread ID, timestamp and sender, retaining occurrence counts for identical timestamps. Likes, saves and reposts match by timestamp and post URL across export format changes.
 
 ## Privacy
 

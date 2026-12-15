@@ -26,20 +26,28 @@ EXTENSIONS = {
     ".wav",
 }
 SCHEMA = """
-PRAGMA user_version=1;
+PRAGMA user_version=2;
 CREATE TABLE reactions(item INTEGER PRIMARY KEY, data TEXT);
+CREATE TABLE resolved_media(item INTEGER PRIMARY KEY, data TEXT);
 CREATE TABLE snapshots(id INTEGER PRIMARY KEY, account TEXT, name TEXT, bio TEXT, folder TEXT UNIQUE, day TEXT, source TEXT);
 CREATE TABLE files(snapshot INTEGER, section TEXT, kind TEXT, path TEXT, count INTEGER);
 CREATE TABLE items(id INTEGER PRIMARY KEY, snapshot INTEGER, section TEXT, kind TEXT, thread TEXT,
-    stamp INTEGER, title TEXT, body TEXT, links TEXT, media TEXT, identity TEXT);
+    stamp INTEGER, title TEXT, body TEXT, links TEXT, media TEXT, identity TEXT,
+    combined INTEGER NOT NULL DEFAULT 0, copies INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE assets(id INTEGER PRIMARY KEY, snapshot INTEGER, path TEXT, UNIQUE(snapshot,path));
 CREATE TABLE chats(snapshot INTEGER, thread TEXT, name TEXT, people TEXT, folder TEXT, PRIMARY KEY(snapshot,thread));
 CREATE TABLE issues(snapshot INTEGER, path TEXT, reason TEXT);
 """
+POINT_IN_TIME = """(
+    section IN ('Connections', 'Insights')
+    OR (section = 'Threads' AND kind IN ('followers', 'following'))
+    OR (section = 'Account' AND kind != 'profile_changes')
+)"""
 INDEXES = """
 CREATE INDEX timeline ON items(snapshot,section,kind,stamp DESC,id DESC);
 CREATE INDEX conversation ON items(snapshot,thread,stamp DESC,id DESC);
-CREATE INDEX comparison ON items(snapshot,identity);
+CREATE INDEX combined_timeline ON items(combined,section,kind,stamp DESC,id DESC) WHERE combined>0;
+CREATE INDEX combined_conversation ON items(combined,thread,stamp DESC,id DESC) WHERE combined>0 AND thread IS NOT NULL;
 CREATE VIRTUAL TABLE search USING fts5(title,body,chat,tokenize='unicode61 remove_diacritics 2');
 INSERT INTO search(rowid,title,body,chat) SELECT i.id,i.title,i.body,c.name FROM items i
 LEFT JOIN chats c ON c.snapshot=i.snapshot AND i.thread=c.thread;
@@ -169,6 +177,20 @@ def flatten(row):
     )
 
 
+def extract_creator(title, body):
+    match = re.search(
+        r"(?:^|\n)Username: ([a-zA-Z0-9._]+)(?:\n|$)", title + "\n" + body
+    )
+    if match:
+        return match[1].lower()
+    return title.lower() if re.fullmatch(r"[a-zA-Z0-9._]+", title) else ""
+
+
+def thread_key(thread):
+    match = re.search(r"_(\d+)$", thread or "")
+    return match[1] if match else thread
+
+
 def fingerprint(parts):
     return hashlib.blake2b(
         json.dumps(parts, ensure_ascii=False).encode(), digest_size=16
@@ -180,6 +202,7 @@ class Importer:
         self.db = db
         self.folder = folder
         self.assets = {}
+        self.missing_refs = {}
         self.seen = Counter()
         profile = read(folder / IDENTITY)["profile_user"][0]["string_map_data"]
 
@@ -222,11 +245,36 @@ class Importer:
         return result
 
     def add(self, section, kind, stamp, title, body, links, paths, thread=None):
-        media = [self.asset(p) for p in paths if p]
+        paths = [p for p in paths if p]
+        media = [self.asset(p) for p in paths]
         if section == "Connections":
             key = (section, kind, title.casefold())
         elif section == "Gallery" and paths:
             key = (section, kind, stamp, Path(paths[0]).stem)
+        elif section == "Messages":
+            key = (section, kind, thread_key(thread), stamp, title)
+        elif section == "Account" and kind == "profile_changes":
+            key = (section, kind, stamp, title.casefold(), body.casefold())
+        elif section == "Activity" and stamp and kind in (
+            "story_likes",
+            "polls",
+            "quizzes",
+            "emoji_sliders",
+        ):
+            who = extract_creator(title, body)
+            key = (
+                (section, kind, stamp, who)
+                if who
+                else (section, kind, stamp, title, body)
+            )
+        elif section == "Activity" and stamp and links and kind in (
+            "liked_posts",
+            "saved_posts",
+            "reposts",
+            "link_history",
+            "saved_music",
+        ):
+            key = (section, kind, stamp, links[0])
         else:
             key = (
                 section,
@@ -236,13 +284,13 @@ class Importer:
                 title,
                 body,
                 links,
-                [Path(p).name for p in paths if p],
+                [Path(p).name for p in paths],
             )
         digest = fingerprint(key)
         self.seen[digest] += 1
         identity = f"{digest}.{self.seen[digest]}"
-        return self.db.execute(
-            "INSERT INTO items VALUES(NULL,?,?,?,?,?,?,?,?,?,?)",
+        item_id = self.db.execute(
+            "INSERT INTO items VALUES(NULL,?,?,?,?,?,?,?,?,?,?,0,1)",
             (
                 self.sid,
                 section,
@@ -256,6 +304,14 @@ class Importer:
                 identity,
             ),
         ).lastrowid
+        missing = [
+            (idx, uri)
+            for idx, (entry, uri) in enumerate(zip(media, paths))
+            if entry["type"] == "missing" and not uri.startswith(("http://", "https://"))
+        ]
+        if missing:
+            self.missing_refs[item_id] = missing
+        return item_id
 
     def messages(self, path, data):
         thread = path.parent.name
@@ -372,6 +428,116 @@ class Importer:
                 )
 
 
+def combine(db, snapshot_assets=None, missing_refs=None):
+    snapshot_assets = snapshot_assets or {}
+    missing_refs = missing_refs or {}
+    db.execute("CREATE INDEX IF NOT EXISTS comparison ON items(snapshot,identity)")
+    accounts = {}
+    for sid, account in db.execute(
+        "SELECT id, account FROM snapshots ORDER BY account, day DESC, id DESC"
+    ):
+        accounts.setdefault(account, []).append(sid)
+    for account, sids in accounts.items():
+        latest = sids[0]
+        if len(sids) == 1:
+            db.execute("UPDATE items SET combined=? WHERE snapshot=?", (latest, latest))
+            continue
+        # Canonicalize renamed message thread folder names across snapshots using numeric thread id
+        canonical = {}
+        for sid in sids:
+            snap_threads = [
+                r[0]
+                for r in db.execute(
+                    "SELECT thread FROM chats WHERE snapshot=?", (sid,)
+                ).fetchall()
+            ]
+            existing = set(snap_threads)
+            remap = []
+            for t in snap_threads:
+                tk = thread_key(t)
+                target_t = canonical.setdefault(tk, t)
+                if target_t != t and target_t not in existing:
+                    remap.append((t, target_t))
+                    existing.add(target_t)
+            if remap:
+                db.executemany(
+                    "UPDATE chats SET thread=? WHERE snapshot=? AND thread=?",
+                    [(new_t, sid, old_t) for old_t, new_t in remap],
+                )
+                db.execute(
+                    "CREATE TEMP TABLE _remap(old_t TEXT PRIMARY KEY, new_t TEXT)"
+                )
+                db.executemany("INSERT INTO _remap VALUES(?,?)", remap)
+                db.execute(
+                    """UPDATE items
+                    SET thread=(SELECT new_t FROM _remap WHERE old_t=items.thread)
+                    WHERE snapshot=? AND section='Messages'
+                    AND thread IN (SELECT old_t FROM _remap)""",
+                    (sid,),
+                )
+                db.execute("DROP TABLE _remap")
+        db.execute(
+            f"UPDATE items SET combined=? WHERE snapshot=? AND {POINT_IN_TIME}",
+            (latest, latest),
+        )
+        db.execute("CREATE TEMP TABLE _win(id INTEGER PRIMARY KEY, copies INTEGER)")
+        db.execute(
+            f"""INSERT INTO _win
+            SELECT id, copies FROM (
+                SELECT i.id,
+                    row_number() OVER(PARTITION BY i.identity ORDER BY s.day DESC, s.id DESC) AS rn,
+                    count(*) OVER(PARTITION BY i.identity) AS copies
+                FROM items i JOIN snapshots s ON s.id=i.snapshot
+                WHERE s.account=? AND NOT {POINT_IN_TIME}
+            ) WHERE rn=1""",
+            (account,),
+        )
+        db.execute(
+            """UPDATE items
+            SET combined=?, copies=(SELECT copies FROM _win WHERE _win.id=items.id)
+            WHERE id IN (SELECT id FROM _win)""",
+            (latest,),
+        )
+        db.execute("DROP TABLE _win")
+        by_uri = {}
+        for sid in sids:
+            for uri, info in snapshot_assets.get(sid, {}).items():
+                if info.get("id"):
+                    by_uri.setdefault(uri, info)
+        placeholders = ",".join("?" * len(sids))
+        for item_id, identity, media_json in db.execute(
+            """SELECT id, identity, media FROM items
+            WHERE combined=? AND instr(media,'"missing"')>0""",
+            (latest,),
+        ).fetchall():
+            media = json.loads(media_json)
+            changed = False
+            for (other_json,) in db.execute(
+                f"""SELECT i.media FROM items i JOIN snapshots s ON s.id=i.snapshot
+                WHERE i.snapshot IN ({placeholders}) AND i.identity=? AND i.id!=?
+                ORDER BY s.day DESC, s.id DESC""",
+                (*sids, identity, item_id),
+            ):
+                other = json.loads(other_json)
+                for idx, entry in enumerate(media):
+                    if (
+                        entry.get("type") == "missing"
+                        and idx < len(other)
+                        and other[idx].get("id")
+                    ):
+                        media[idx] = other[idx]
+                        changed = True
+            for idx, uri in missing_refs.get(item_id, ()):
+                if media[idx].get("type") == "missing" and uri in by_uri:
+                    media[idx] = by_uri[uri]
+                    changed = True
+            if changed:
+                db.execute(
+                    "INSERT INTO resolved_media VALUES(?,?)",
+                    (item_id, json.dumps(media)),
+                )
+
+
 def build(content):
     content = content.resolve()
     content.mkdir(exist_ok=True, parents=True)
@@ -380,6 +546,8 @@ def build(content):
         db = sqlite3.connect(target)
         try:
             db.executescript(SCHEMA)
+            snapshot_assets = {}
+            missing_refs = {}
             for folder in sorted(content.iterdir()):
                 if (
                     not folder.is_dir()
@@ -396,7 +564,11 @@ def build(content):
                         f"Expected an extracted Instagram JSON export in {folder.name}"
                     )
                 print(f"Indexing {folder.name}", flush=True)
-                Importer(db, folder).run()
+                importer = Importer(db, folder)
+                importer.run()
+                snapshot_assets[importer.sid] = importer.assets
+                missing_refs.update(importer.missing_refs)
+            combine(db, snapshot_assets, missing_refs)
             db.executescript(INDEXES)
             db.commit()
             print(

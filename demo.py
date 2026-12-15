@@ -195,43 +195,79 @@ def extra_data(folder, new):
         }
         for i in range(128 if new else 119)
     ]
+    if not new:
+        posts.insert(
+            0,
+            {
+                "timestamp": 1735800000,
+                "label_values": [
+                    {
+                        "label": "Username",
+                        "value": "nara",
+                        "href": "https://example.org/p/removed",
+                    }
+                ],
+            },
+        )
     write(folder, "your_instagram_activity/likes/liked_posts.json", posts)
+    saved_items = [
+        {
+            "title": "Collection",
+            "string_map_data": {
+                "Name": {"value": "Trail ideas"},
+                "Creation Time": {"timestamp": 1735862400},
+            },
+        },
+        {
+            "string_map_data": {
+                "Name": {
+                    "value": "trails",
+                    "href": "https://example.org/trails",
+                },
+                "Added Time": {"timestamp": 1735862600},
+            }
+        },
+    ]
+    if not new:
+        saved_items.append(
+            {
+                "string_map_data": {
+                    "Name": {
+                        "value": "old_camp",
+                        "href": "https://example.org/old-camp",
+                    },
+                    "Added Time": {"timestamp": 1735862500},
+                }
+            }
+        )
     write(
         folder,
         "your_instagram_activity/saved/saved_collections.json",
-        {
-            "saved_saved_collections": [
-                {
-                    "title": "Collection",
-                    "string_map_data": {
-                        "Name": {"value": "Trail ideas"},
-                        "Creation Time": {"timestamp": 1735862400},
-                    },
-                },
-                {
-                    "string_map_data": {
-                        "Name": {
-                            "value": "trails",
-                            "href": "https://example.org/trails",
-                        },
-                        "Added Time": {"timestamp": 1735862600},
-                    }
-                },
-            ]
-        },
+        {"saved_saved_collections": saved_items},
     )
 
 
 def generate(root):
-    pictures = [landscape(i) for i in range(12)]
+    pictures = [landscape(i) for i in range(13)]
     for new in [False, True]:
         folder = sample(root, new=new)
         extra_data(folder, new)
         (folder / "media").mkdir()
         stories = []
+        if not new:
+            uri = "media/hike_old.png"
+            (folder / uri).write_bytes(pictures[12])
+            stories.append(
+                {
+                    "title": "Trail diary, earlier trip",
+                    "creation_timestamp": 1767100000,
+                    "uri": uri,
+                }
+            )
         for n, data in enumerate(pictures[: 12 if new else 9]):
             uri = f"media/hike{n}.png"
-            (folder / uri).write_bytes(data)
+            if not (new and n == 0):
+                (folder / uri).write_bytes(data)
             stories.append(
                 {
                     "title": f"Trail diary, day {n + 1}",
