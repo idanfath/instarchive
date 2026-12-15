@@ -42,15 +42,15 @@ const modeNames = {
 function breakdown(groups, kind) {
   const total = groups.reduce((n, g) => n + g[3], 0);
   let offset = 0;
-  const arcs = groups
+  const parts = groups
     .map(([key, , , n]) => {
       const part = (n / total) * 100;
-      const arc = `<circle class="${key}" cx="70" cy="70" r="61" pathLength="100" stroke-dasharray="${part} 100" stroke-dashoffset="${-offset}"/>`;
+      const rect = `<rect class="${key}" x="${offset}%" width="${part}%" height="100%"/>`;
       offset += part;
-      return arc;
+      return rect;
     })
     .join("");
-  return `<div class="split"><div class="orbit"><svg viewBox="0 0 140 140" aria-hidden="true">${arcs}</svg><div><strong>${num(total)}</strong>people</div></div><div class="segments">${groups.map(([key, name, symbol, n]) => `<a class="${key}" href="${href("Connections", { kind: key })}" ${key === kind ? 'aria-current="true"' : ""}>${icon(symbol, 19)}<span>${name}</span><b>${num(n)}</b>${icon("chevron-right", 16)}</a>`).join("")}</div></div>`;
+  return `<div class="split"><h2 class="figure"><strong>${num(total)}</strong> people</h2><svg class="share" aria-hidden="true">${parts}</svg><div class="segments">${groups.map(([key, name, , n]) => `<a class="${key}" href="${href("Connections", { kind: key })}" ${key === kind ? 'aria-current="true"' : ""}><i></i><span>${name}</span><b>${num(n)}</b></a>`).join("")}</div></div>`;
 }
 function history(rows) {
   const years = new Map();
@@ -65,7 +65,7 @@ function history(rows) {
     ...[...years.values()].flatMap((v) => Object.values(v)),
   );
   if (!years.size) return "";
-  return `<div class="follow-years">${title("chart-spline", "Follow dates")}<div class="keys"><span>Followers</span><span>Following</span></div><div class="yearbars">${[
+  return `<div class="follow-years">${title("Follow dates")}<div class="keys"><span>Followers</span><span>Following</span></div><div class="yearbars">${[
     ...years,
   ]
     .reverse()
@@ -74,7 +74,7 @@ function history(rows) {
         `<div><div>${Object.entries(v)
           .map(
             ([name, n]) =>
-              `<button aria-label="${year} · ${name} · ${n}" title="${year} · ${name} · ${n}" data-year="${year}" data-list="${name}"><svg width="100%" height="100%"><rect y="${100 - (n / max) * 100}%" width="100%" height="${(n / max) * 100}%" rx="4"/></svg></button>`,
+              `<button aria-label="${year} · ${name} · ${n}" title="${year} · ${name} · ${n}" data-year="${year}" data-list="${name}"><svg width="100%" height="100%"><rect y="${100 - (n / max) * 100}%" width="100%" height="${(n / max) * 100}%" rx="2"/></svg></button>`,
           )
           .join("")}</div><small>${year}</small></div>`,
     )
@@ -150,6 +150,11 @@ export async function connections(args) {
           year: b.dataset.year,
         }));
   }
+  page
+    .querySelectorAll(".share rect")
+    .forEach((r) =>
+      r.toggleAttribute("data-selected", r.classList.contains(kind)),
+    );
   page.querySelectorAll(".segments a").forEach((a) => {
     const selected = a.classList.contains(kind);
     a.toggleAttribute("data-selected", selected);

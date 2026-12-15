@@ -99,17 +99,6 @@ function result(m, q) {
  ${m.links[0] ? `<a class="out" href="${esc(m.links[0])}" target="_blank" rel="noreferrer">Open link ${icon("arrow-up-right", 15)}</a>` : ""}</div>
  ${media ? `<button class="mini" aria-label="Preview media" data-open="${m.id}" data-slide="${slide}">${media.type === "audio" ? icon("audio-lines") : asset(media, true)}</button>` : ""}</article>`;
 }
-const sections = {
-  Messages: "message-circle",
-  Gallery: "images",
-  Connections: "users",
-  Activity: "heart",
-  Account: "circle-user-round",
-  Ads: "bookmark",
-  Threads: "at-sign",
-  Security: "shield",
-  Insights: "chart-no-axes-column",
-};
 export async function search(args) {
   const q = args.q || "";
   const names = [...new Set(state.counts.map((g) => g.section))];
@@ -130,7 +119,7 @@ export async function search(args) {
       ? await api("items", filter)
       : null;
   if (!$("#search-page")) {
-    page.innerHTML = `<section id="search-page"><form id="findForm"><label class="find">${icon("search", 20)}<input type="search" aria-label="Search records" placeholder="Search conversations, people, captions…" autocomplete="off"></label>
+    page.innerHTML = `<section id="search-page"><form id="findForm"><label class="find">${icon("search", 16)}<input type="search" aria-label="Search records" placeholder="Search conversations, people, captions…" autocomplete="off"></label>
  <select id="category" aria-label="Category"><button type="button"><selectedcontent></selectedcontent></button>${options([["", "All sections"], ...names.map((k) => [k, k])], section)}</select><button class="primary">Search</button></form>
  <div class="search-tools"><label>From <input id="from" type="date"></label><label>To <input id="until" type="date"></label><select id="only" aria-label="Content type">${options(
    [
@@ -195,19 +184,17 @@ export async function search(args) {
     [...groups]
       .map(
         ([k, rows]) =>
-          `<h2>${icon(sections[k] || "archive", 18)}${esc(k)} ${!section ? `<a href="${href("Search", { q, only, from, until, section: k })}">Show only</a>` : ""}</h2>${rows.map((r) => result(r, q)).join("")}`,
+          `<h2>${esc(k)} ${!section ? `<a href="${href("Search", { q, only, from, until, section: k })}">Show only</a>` : ""}</h2>${rows.map((r) => result(r, q)).join("")}`,
       )
       .join("") +
     pager(data);
   bindViewer(data.items);
-  page
-    .querySelectorAll("[data-offset]")
-    .forEach(
-      (b) =>
-        (b.onclick = () =>
-          (location.hash = link("Search", {
-            ...args,
-            offset: b.dataset.offset,
-          }))),
-    );
+  page.querySelectorAll("[data-offset]").forEach(
+    (b) =>
+      (b.onclick = () =>
+        (location.hash = link("Search", {
+          ...args,
+          offset: b.dataset.offset,
+        }))),
+  );
 }

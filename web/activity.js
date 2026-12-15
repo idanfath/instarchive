@@ -47,12 +47,12 @@ function rewind(days, year, leaders) {
     months[+key.slice(5, 7) - 1] += n;
   const peak = Math.max(1, ...months);
   const total = months.reduce((a, b) => a + b, 0);
-  return `<div class="rewind"><div class="rewind-title">${title("sparkles", year + " rewind")}<span>${num(Object.keys(days).length)} active days</span></div>
+  return `<div class="rewind"><div class="rewind-title">${title(year + " by month")}<span>${num(Object.keys(days).length)} active days</span></div>
  <div class="rewind-total"><strong>${num(total)}</strong> activity records</div>
- <div class="sparkbars">${months.map((n, i) => `<button data-month="${year}-${pad(i + 1)}" ${!n ? "disabled" : ""} title="${date(new Date(+year, i, 1), { month: "long" })} · ${num(n)}"><svg width="100%" height="74"><rect y="${74 - (72 * n) / peak}" width="100%" height="${(72 * n) / peak}" rx="4" fill="${n === peak ? "var(--accent)" : "var(--lavender)"}"/></svg><small>${date(new Date(+year, i, 1), { month: "short" })}</small></button>`).join("")}</div></div>
+ <div class="sparkbars">${months.map((n, i) => `<button data-month="${year}-${pad(i + 1)}" ${!n ? "disabled" : ""} title="${date(new Date(+year, i, 1), { month: "long" })} · ${num(n)}"><svg width="100%" height="72"><rect y="${72 - (72 * n) / peak}" width="100%" height="${(72 * n) / peak}" rx="2" class="${n === peak ? "peak" : ""}"/></svg><small>${date(new Date(+year, i, 1), { month: "short" })}</small></button>`).join("")}</div></div>
  ${
    leaders?.length
-     ? `<div class="leaders">${title("heart", "Most liked creators")}${leaders
+     ? `<div class="leaders">${title("Most liked creators")}${leaders
          .slice(0, 3)
          .map(
            ([name, n]) =>
@@ -77,7 +77,7 @@ function activityRow(r) {
         .map((v) => v.slice(6))
         .join(", ")
     : r.body;
-  return `<article class="action-row"><span>${icon(symbols[r.kind], 18)}</span><div><small>${esc(label(r.kind))} · ${date(r.stamp)} ${r.stamp ? time(r.stamp) : ""}</small><strong>${esc(heading)}</strong>${body ? `<p>${esc(body)}</p>` : ""}</div>${links(r)}</article>`;
+  return `<article class="action-row"><span>${icon(symbols[r.kind], 16)}</span><div><small>${esc(label(r.kind))} · ${date(r.stamp)} ${r.stamp ? time(r.stamp) : ""}</small><strong>${esc(heading)}</strong>${body ? `<p>${esc(body)}</p>` : ""}</div>${links(r)}</article>`;
 }
 async function collectionView(args) {
   const groups = await cached("collections");
@@ -136,7 +136,7 @@ export async function activity(args) {
         offset: args.offset || 0,
       });
   if (!$("#activity-page"))
-    page.innerHTML = `<section id="activity-page" class="feature"><div class="tabs"><a href="#Activity">${icon("history", 18)}Timeline</a><a href="#Activity?view=collections">${icon("folders", 18)}Saved collections</a></div><div id="activity-view"></div></section>`;
+    page.innerHTML = `<section id="activity-page" class="feature"><div class="tabs"><a href="#Activity">Timeline</a><a href="#Activity?view=collections">Saved collections</a></div><div id="activity-view"></div></section>`;
   page
     .querySelectorAll(".tabs a")
     .forEach((a, i) =>

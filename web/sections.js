@@ -66,7 +66,7 @@ function values(r) {
 }
 function profile(data) {
   const s = snapshot();
-  return `<div class="identity"><div class="halo">${avatar(s.account)}</div><div><h2>@${esc(s.account)}</h2>
+  return `<div class="identity">${avatar(s.account)}<div><h2>@${esc(s.account)}</h2>
  <div class="totals">${[
    ["Gallery", "posts"],
    ["Connections", "followers"],
@@ -78,24 +78,24 @@ function profile(data) {
    )
    .join("")}</div>
  <strong>${esc(s.name)}</strong><p>${esc(s.bio)}</p>
- <small>${data.joined ? icon("cake", 16) + " Joined " + date(data.joined) + " · " : ""}Snapshot from ${day(s.day)}</small></div></div>
+ <small>${data.joined ? "Joined " + date(data.joined) + " · " : ""}Snapshot from ${day(s.day)}</small></div></div>
  <details class="snapshot-info"><summary>Snapshot details</summary>${esc(s.folder)} · Date from ${esc(s.source)} · ${num(s.files)} JSON files · ${num(s.missing)} unavailable media references</details>`;
 }
 function ranks(list, route) {
   return list
     .map(
       ([name, n]) =>
-        `<a class="ranking" href="${href(route, { kind: route === "Ads" ? "ads_viewed" : "login_activity", rank: name })}">${route === "Ads" ? avatar(name) : icon(["iPhone", "Android", "iPad"].includes(name) ? "smartphone" : "monitor", 18)}<span>${esc(name)}<svg aria-hidden="true"><rect width="100%" height="100%" rx="2.5"/><rect width="${(100 * n) / list[0][1]}%" height="100%" rx="2.5"/></svg></span><b>${num(n)}</b></a>`,
+        `<a class="ranking" href="${href(route, { kind: route === "Ads" ? "ads_viewed" : "login_activity", rank: name })}">${route === "Ads" ? avatar(name) : icon(["iPhone", "Android", "iPad"].includes(name) ? "smartphone" : "monitor", 18)}<span>${esc(name)}<svg aria-hidden="true"><rect width="100%" height="100%" rx="2"/><rect width="${(100 * n) / list[0][1]}%" height="100%" rx="2"/></svg></span><b>${num(n)}</b></a>`,
     )
     .join("");
 }
 function security({ devices, places }) {
   if (!devices.length && !places.length) return "";
   const pin = places[0];
-  return `<div class="duo safety"><div>${title("shield-check", "Logins by platform")}${devices.length ? ranks(devices, "Security") : empty("No login records")}</div>
- <div>${title("map-pin", "Last known location")}${
+  return `<div class="duo safety"><div>${title("Logins by platform")}${devices.length ? ranks(devices, "Security") : empty("No login records")}</div>
+ <div>${title("Last known location")}${
    pin
-     ? `<div class="atlas"><svg viewBox="0 0 360 180" aria-label="Approximate exported location" role="img"><image href="/world.svg" width="360" height="180"/><circle r="8"/><circle r="3"/></svg><button aria-label="Zoom map">${icon("plus", 18)}</button></div>
+     ? `<div class="atlas"><svg viewBox="0 0 360 180" aria-label="Approximate exported location" role="img"><image href="/world.svg" width="360" height="180"/><circle r="7"/><circle r="2.5"/></svg><button aria-label="Zoom map">${icon("plus", 18)}</button></div>
  <div class="place">${places.length > 1 ? `<select aria-label="Location">${places.map((p, i) => `<option value="${i}">${date(p.stamp)}</option>`).join("")}</select>` : date(pin.stamp)}<button>Show coordinates</button></div>`
      : empty("No location exported", "", "map-pin")
  }</div></div>`;
@@ -142,8 +142,8 @@ function setupMap(places) {
 }
 function advertising({ ads, topics }) {
   if (!ads.length && !topics.length) return "";
-  return `<div class="duo promotion"><div>${title("megaphone", "Most seen advertisers")}${ranks(ads, "Ads") || empty("No named ads")}</div>
- <div>${title("sparkles", "Recommended topics")}<div class="cloud">${topics
+  return `<div class="duo promotion"><div>${title("Most seen advertisers")}${ranks(ads, "Ads") || empty("No named ads")}</div>
+ <div>${title("Recommended topics")}<div class="cloud">${topics
    .slice(0, 15)
    .map((t) => `<a href="${href("Search", { q: t })}">${esc(t)}</a>`)
    .join(
@@ -151,7 +151,7 @@ function advertising({ ads, topics }) {
    )}</div>${topics.length ? `<a class="out" href="${href("Account", { kind: "recommended_topics" })}">All ${num(topics.length)} topics ${icon("arrow-right", 16)}</a>` : empty("No recommendations")}</div></div>`;
 }
 function threads() {
-  return `<div class="thread-id"><span>${icon("at-sign", 38)}</span><div><h2>@${esc(snapshot().account)}</h2><small>${num(count("Threads", "followers"))} followers · ${num(count("Threads", "following"))} following</small></div></div>`;
+  return `<div class="thread-id">${avatar(snapshot().account)}<div><h2>@${esc(snapshot().account)}</h2><small>${num(count("Threads", "followers"))} followers · ${num(count("Threads", "following"))} following</small></div></div>`;
 }
 function threadRow(r) {
   const f = values(r),
@@ -165,7 +165,7 @@ function threadRow(r) {
  ${reply ? `<small>${icon("reply", 14)} Replying to @${esc(reply)}</small>` : ""}
  <p>${esc(mine ? r.title : r.body.replace(/^timestamp: .+$/gm, "").trim())}</p>
  ${r.media.length ? `<button data-open="${r.id}" aria-label="Open media">${asset(r.media[0], true)}</button>` : ""}
- <div class="post-meta">${icon(action?.[2] || "at-sign", 16)}${mine ? (reply ? "Reply" : "Thread") : esc(action?.[1] || label(r.kind))} ${links(r)}</div>
+ <div class="post-meta">${mine ? (reply ? "Reply" : "Thread") : esc(action?.[1] || label(r.kind))} ${links(r)}</div>
  ${mine ? `<details><summary>Post details</summary>${esc(r.body)}</details>` : ""}</div></article>`;
 }
 function timeline(r) {
@@ -187,7 +187,7 @@ function adRow(r) {
   const name = f.username || f.name || f["advertiser name"] || f.title;
   if (!name || r.media.length) return rowHTML(r);
   const action = shortcuts.Ads.find(([k]) => k === r.kind);
-  return `<article class="ad-row">${avatar(name)}<div><strong>${esc(name)}</strong><small>${icon(action?.[2] || "eye", 15)} ${esc(action?.[1] || label(r.kind))} ${r.stamp ? " · " + date(r.stamp) : ""}</small><details><summary>Details</summary>${esc(r.title + "\n" + r.body)}</details></div>${links(r)}</article>`;
+  return `<article class="ad-row">${avatar(name)}<div><strong>${esc(name)}</strong><small>${esc(action?.[1] || label(r.kind))} ${r.stamp ? " · " + date(r.stamp) : ""}</small><details><summary>Details</summary>${esc(r.title + "\n" + r.body)}</details></div>${links(r)}</article>`;
 }
 export async function records(route, args) {
   const groups = byKind(route);
@@ -217,7 +217,7 @@ export async function records(route, args) {
       Ads: advertising,
       Threads: threads,
     }[route](summary);
-    page.innerHTML = `<section class="feature collection" id="collection-${route}">${header}<div class="tabs">${tabs.map(([k, t, i]) => `<a data-kind="${k}" href="${href(route, { kind: k })}">${icon(i, 17)}${t} <small>${num(count(route, k))}</small></a>`).join("")}</div><div id="section-controls"></div>
+    page.innerHTML = `<section class="feature collection" id="collection-${route}">${header}<div class="tabs">${tabs.map(([k, t]) => `<a data-kind="${k}" href="${href(route, { kind: k })}">${t} <small>${num(count(route, k))}</small></a>`).join("")}</div><div id="section-controls"></div>
  <div id="rank-filter"></div><div id="fields">${Object.entries(
    summary?.changes || {},
  )

@@ -51,22 +51,22 @@ function evolution(history) {
     12 + (376 * i) / (points.length - 1),
     max === min ? 37 : 62 - (48 * (p.total - min)) / (max - min),
   ]);
-  return `<section class="evolution">${title("trending-up", "Follower history")}<svg viewBox="0 0 400 76" role="img" aria-label="Followers across snapshots"><polyline stroke="var(--accent)" stroke-width="2.5" points="${coords.map((p) => p.join(",")).join(" ")}"/>${coords.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="4" stroke="var(--bg)" fill="var(--accent)"><title>${day(points[i].day)} · ${num(points[i].total)}</title></circle>`).join("")}</svg><div>${points.map((p) => `<span>${day(p.day)} <b>${num(p.total)}</b></span>`).join("")}</div></section>`;
+  return `<section class="evolution">${title("Follower history")}<svg viewBox="0 0 400 76" role="img" aria-label="Followers across snapshots"><polyline stroke="var(--fg)" stroke-width="1.5" points="${coords.map((p) => p.join(",")).join(" ")}"/>${coords.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="3.5" stroke="var(--bg)" fill="var(${i === coords.length - 1 ? "--accent" : "--fg"})"><title>${day(points[i].day)} · ${num(points[i].total)}</title></circle>`).join("")}</svg><div>${points.map((p) => `<span>${day(p.day)} <b>${num(p.total)}</b></span>`).join("")}</div></section>`;
 }
 function baseline(history) {
   const current = snapshot();
   const newer = state.catalog.filter(
     (s) => s.account === current.account && s.id !== current.id,
   );
-  return `<div class="duo starting"><div><div class="stack">${icon("git-compare-arrows", 35)}</div><h2>${newer.length ? "Earliest snapshot" : "Your first snapshot"}</h2><p>${day(current.day)} · @${esc(current.account)}</p>
+  return `<div class="duo starting"><div><h2>${newer.length ? "Earliest snapshot" : "Your first snapshot"}</h2><p>${day(current.day)} · @${esc(current.account)}</p>
  ${newer.length ? `<a class="out" href="${href("Changes", { source: newer[0].id, older: current.id })}">Compare with ${day(newer[0].day)} ${icon("arrow-right", 17)}</a>` : "<p>Keep this export. Add the next one in a separate folder under <code>content/</code>, then restart with <code>python3 run.py --rebuild</code>.</p>"}
- </div><div>${evolution(history) || title("calendar-check", "Starting counts")}<div class="baseline">${order
+ </div><div>${evolution(history) || title("Starting counts")}<div class="baseline">${order
    .slice(0, 8)
    .map((k) => history.find((r) => r.id === current.id && r.kind === k))
    .filter(Boolean)
    .map(
      (r) =>
-       `<span>${icon(symbols[r.kind], 18)}${esc(label(r.kind))}<b>${num(r.total)}</b></span>`,
+       `<span>${icon(symbols[r.kind], 16)}${esc(label(r.kind))}<b>${num(r.total)}</b></span>`,
    )
    .join("")}</div></div></div>`;
 }
@@ -90,7 +90,7 @@ function matrix(history, changes, base) {
           label(k) + " · " + num(c.total) + " " + change.toLowerCase();
         return `<a class="${change}" data-category="${k}" href="${href("Changes", { ...base, kind: k, change, section: c.section })}" aria-label="${esc(text)}"><span class="sr">${esc(text)}</span>${icon(change === "Added" ? "plus" : "minus", 14)}${num(c.total)}</a>`;
       };
-      return `<div><b>${icon(symbols[k] || "images", 18)}${esc(label(k))}</b><span>${num(before.get(k))}</span><span>${num(after.get(k))}</span>${cell("Added")}${cell("Missing")}</div>`;
+      return `<div><b>${icon(symbols[k] || "images", 16)}${esc(label(k))}</b><span>${num(before.get(k))}</span><span>${num(after.get(k))}</span>${cell("Added")}${cell("Missing")}</div>`;
     })
     .join("")}</div>`;
 }
@@ -125,7 +125,7 @@ export async function changes(args) {
       })
     : null;
   if (!$("#change-view")) {
-    page.innerHTML = `<section class="feature" id="change-view"><div class="compare-range"><label>${icon("history", 19)}<select aria-label="Earlier snapshot" id="older">${options(
+    page.innerHTML = `<section class="feature" id="change-view"><div class="compare-range"><label><select aria-label="Earlier snapshot" id="older">${options(
       list.map((s) => [
         s.id,
         day(s.day) +
@@ -134,7 +134,7 @@ export async function changes(args) {
             : ""),
       ]),
       id,
-    )}</select></label>${icon("arrow-right", 21)}<b>${day(snapshot().day)}</b></div><div id="comparison"></div><div id="diff"></div></section>`;
+    )}</select></label>${icon("arrow-right", 16)}<b>${day(snapshot().day)}</b></div><div id="comparison"></div><div id="diff"></div></section>`;
     $("#older").onchange = (e) =>
       (location.hash = link("Changes", { older: e.target.value }));
   }
@@ -147,7 +147,7 @@ export async function changes(args) {
   for (const a of page.querySelectorAll(".matrix a"))
     a.classList.toggle(
       "chosen",
-      selected &&
+      Boolean(selected) &&
         a.classList.contains(selected.change) &&
         a.dataset.category === selected.kind,
     );
@@ -156,7 +156,7 @@ export async function changes(args) {
     return;
   }
   $("#diff").innerHTML =
-    `<div class="diff-title">${title(symbols[selected.kind] || "images", label(selected.kind) + " · " + num(selected.total) + " " + selected.change.toLowerCase())}<a href="${href("Changes", base)}" aria-label="Close details">${icon("x")}</a></div><div id="diff-list"></div>`;
+    `<div class="diff-title">${title(label(selected.kind) + " · " + num(selected.total) + " " + selected.change.toLowerCase())}<a href="${href("Changes", base)}" aria-label="Close details">${icon("x")}</a></div><div id="diff-list"></div>`;
   showRows($("#diff-list"), data, "Changes", { ...args, ...base });
   $(".diff-title").scrollIntoView({ block: "nearest" });
 }

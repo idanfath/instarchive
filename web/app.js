@@ -30,7 +30,7 @@ const routes = {
   Changes: "git-compare-arrows",
   Insights: "chart-no-axes-column",
   Threads: "at-sign",
-  Ads: "bookmark",
+  Ads: "megaphone",
   Security: "shield",
   Account: "circle-user-round",
 };
@@ -40,6 +40,11 @@ const names = {
   Ads: "Ads & topics",
   Account: "Profile",
 };
+const sections = [
+  ["", ["Gallery", "Search", "Messages", "Connections", "Activity"]],
+  ["Look back", ["Changes", "Insights"]],
+  ["Account records", ["Threads", "Ads", "Security", "Account"]],
+];
 function theme() {
   document.documentElement.dataset.theme =
     localStorage.theme ||
@@ -49,22 +54,31 @@ function setupNavigation() {
   const s = snapshot();
   const accounts = [...new Set(state.catalog.map((a) => a.account))];
   $("#sidebar").innerHTML =
-    `<a class="brand" href="#Gallery"><img src="/mark.svg" alt="" width="34" height="34">Instarchive</a>
- <nav>${Object.entries(routes)
-   .map(([k, v]) => `<a href="#${k}">${icon(v, 22)}${names[k] || k}</a>`)
+    `<a class="brand" href="#Gallery"><img src="/mark.svg" alt="" width="28" height="28">Instarchive</a>
+ <nav aria-label="Main">${sections
+   .map(
+     ([title, keys]) =>
+       (title ? `<small>${title}</small>` : "") +
+       keys
+         .map(
+           (k) => `<a href="#${k}">${icon(routes[k], 18)}${names[k] || k}</a>`,
+         )
+         .join(""),
+   )
    .join("")}</nav>
- <div class="bottom"><button id="theme"></button>
- <label class="account">${avatar(s.account)}<span>@${esc(s.account)}</span>${icon("chevrons-up-down", 16)}<select aria-label="Switch account" id="account">${options(
+ <div class="bottom"><label class="account">${avatar(s.account)}<span>@${esc(s.account)}</span>${icon("chevrons-up-down", 16)}<select aria-label="Switch account" id="account">${options(
    accounts.map((a) => [a, "@" + a]),
    s.account,
- )}</select></label></div>`;
+ )}</select></label><button id="theme"></button></div>`;
   $("#account").disabled = accounts.length === 1;
   $("#account").onchange = (e) =>
     select(state.catalog.find((a) => a.account === e.target.value).id);
   function themeButton() {
     const dark = document.documentElement.dataset.theme === "dark";
-    $("#theme").innerHTML =
-      icon(dark ? "sun" : "moon") + (dark ? "Light" : "Dark") + " mode";
+    const name = (dark ? "Light" : "Dark") + " mode";
+    $("#theme").innerHTML = icon(dark ? "sun" : "moon", 18);
+    $("#theme").title = name;
+    $("#theme").setAttribute("aria-label", name);
   }
   themeButton();
   $("#theme").onclick = () => {
@@ -74,8 +88,8 @@ function setupNavigation() {
     themeButton();
   };
   $("#bar").innerHTML =
-    `<button id="menu" aria-label="Menu" aria-controls="sidebar" aria-expanded="false">${icon("menu", 25)}</button><h1></h1>
- <label class="picker snapshot">${icon("history", 18)}<select aria-label="Snapshot" id="snapshot"></select></label>`;
+    `<button id="menu" aria-label="Menu" aria-controls="sidebar" aria-expanded="false">${icon("menu", 20)}</button><h1></h1>
+ <label class="picker snapshot"><span>Snapshot</span><select aria-label="Snapshot" id="snapshot"></select></label>`;
   $("#snapshot").onchange = (e) => select(+e.target.value);
   $("#menu").onclick = () =>
     setDrawer(!document.body.classList.contains("open"));

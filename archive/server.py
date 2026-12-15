@@ -110,7 +110,7 @@ class Handler(BaseHTTPRequestHandler):
         path = url.path
         if path == "/":
             return self.file(WEB / "index.html")
-        if re.fullmatch(r"/[a-z-]+\.(css|js|svg)", path):
+        if re.fullmatch(r"/[a-z-]+\.(css|js|svg|woff2)", path):
             return self.file(WEB / path[1:])
         root = self.server.content
         with closing(

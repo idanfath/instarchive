@@ -4,7 +4,6 @@ import {
   avatar,
   empty,
   esc,
-  icon,
   label,
   link,
   num,
@@ -12,14 +11,15 @@ import {
   page,
   state,
 } from "./ui.js";
+import { title } from "./explore.js";
 
 const metrics = [
-  ["messages", "Messages", "send"],
-  ["liked_posts", "Likes", "heart"],
-  ["stories", "Stories", "history"],
-  ["saved_posts", "Saves", "bookmark"],
-  ["post_comments", "Comments", "message-circle"],
-  ["login_activity", "Logins", "shield"],
+  ["messages", "Messages"],
+  ["liked_posts", "Likes"],
+  ["stories", "Stories"],
+  ["saved_posts", "Saves"],
+  ["post_comments", "Comments"],
+  ["login_activity", "Logins"],
 ];
 const weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const monthName = (key, short = false) =>
@@ -27,10 +27,6 @@ const monthName = (key, short = false) =>
     month: short ? "short" : "long",
     year: "numeric",
   });
-const spectrum = ["#6839df", "#b933cb", "#e12682", "#fa665a", "#ff9f38"];
-const gradient = (id, colors, vertical = false) =>
-  `<linearGradient id="${id}" x2="${vertical ? 0 : 1}" y2="${vertical ? 1 : 0}">${colors.map((color, i) => `<stop offset="${i / (colors.length - 1)}" stop-color="${color}"/>`).join("")}</linearGradient>`;
-const heading = (symbol, title) => `<h2>${icon(symbol, 20)}${title}</h2>`;
 const sum = (values) => values.reduce((a, b) => a + b, 0);
 
 function series(months, year) {
@@ -76,12 +72,11 @@ function timeline(points) {
   }).join("");
   const html = `<div class="plot"><div class="scale">${ticks}</div><div class="trace" role="slider" tabindex="0" aria-label="Explore monthly totals" aria-valuemin="1" aria-valuemax="${points.length}">
  <svg class="curve" viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">
- <defs>${gradient("spectrum", spectrum)}${gradient("fade", ["white", "black"], true)}<mask id="shade"><rect width="1000" height="200" fill="url(#fade)"/></mask></defs>
- ${[0, 50, 100, 150, 200].map((y) => `<path d="M0 ${y}h1000" stroke="var(--line)" stroke-dasharray="4 5"/>`).join("")}
- <path d="${path} L${x(points.length - 1)} 200 L${x(0)} 200Z" mask="url(#shade)" fill="url(#spectrum)" opacity=".24"/>
- <path d="${path}" stroke="url(#spectrum)" stroke-width="3.2" vector-effect="non-scaling-stroke"/>
- <line id="guide" y2="200" stroke="var(--muted)" stroke-dasharray="3 5" opacity=".65"/>
- </svg><svg class="marker" width="100%" height="100%" aria-hidden="true"><circle r="11" fill="var(--accent)" opacity=".14"/><circle r="5.5" fill="var(--accent)" stroke="var(--bg)" stroke-width="2.5"/></svg>
+ ${[0, 50, 100, 150, 200].map((y) => `<path d="M0 ${y}h1000" stroke="var(--line)" vector-effect="non-scaling-stroke"/>`).join("")}
+ <path d="${path} L${x(points.length - 1)} 200 L${x(0)} 200Z" fill="var(--fg)" opacity=".05"/>
+ <path d="${path}" stroke="var(--fg)" stroke-width="2" vector-effect="non-scaling-stroke"/>
+ <line id="guide" y2="200" stroke="var(--muted)" vector-effect="non-scaling-stroke" opacity=".6"/>
+ </svg><svg class="marker" width="100%" height="100%" aria-hidden="true"><circle r="5" fill="var(--fg)" stroke="var(--bg)" stroke-width="2"/><svg id="peak-mark" overflow="visible"><path d="M10-15C1-21-15-16-18-4c-3 12 8 20 20 18C14 12 21 3 17-7 14-14 5-18-4-16"/></svg></svg>
  <div class="axis">${axis}</div></div></div>
  <details class="monthly"><summary>Monthly totals</summary><dl>${[...points]
    .reverse()
@@ -104,15 +99,16 @@ function explore(points, coords) {
     const { month, total } = points[i];
     $("#guide").setAttribute("x1", x);
     $("#guide").setAttribute("x2", x);
-    for (const c of plot.querySelectorAll("circle")) {
-      c.setAttribute("cx", x / 10 + "%");
-      c.setAttribute("cy", y / 2 + "%");
-    }
+    const dot = plot.querySelector("circle");
+    dot.setAttribute("cx", x / 10 + "%");
+    dot.setAttribute("cy", y / 2 + "%");
     plot.setAttribute("aria-valuenow", i + 1);
     plot.setAttribute("aria-valuetext", monthName(month) + ", " + num(total));
     $("#point").innerHTML =
       `<span>${i === peak ? "Peak · " : ""}${monthName(month, true)}</span><strong>${num(total)}</strong>`;
   }
+  $("#peak-mark").setAttribute("x", coords[peak][0] / 10 + "%");
+  $("#peak-mark").setAttribute("y", coords[peak][1] / 2 + "%");
   focus(peak);
   plot.onpointermove = plot.onpointerdown = (e) => {
     const rect = plot.getBoundingClientRect();
@@ -147,13 +143,13 @@ function patterns(hours, chats) {
   const grid = weeks
     .map(
       (row, d) =>
-        `<span>${weekdays[d]}</span>${row.map((value, h) => `<button class="tone${Math.ceil((6 * value) / peak)}" aria-label="${tip(d * 12 + h)}" tabindex="${best === d * 12 + h ? 0 : -1}"></button>`).join("")}`,
+        `<span>${weekdays[d]}</span>${row.map((value, h) => `<button class="tone${Math.ceil((6 * value) / peak)}${best === d * 12 + h ? " best" : ""}" aria-label="${tip(d * 12 + h)}" tabindex="${best === d * 12 + h ? 0 : -1}"></button>`).join("")}`,
     )
     .join("");
   const rank = chats.length
-    ? `<div class="ranking">${heading("message-circle", "Top conversations")}${chats.map((c) => `<a href="${esc(link("Messages", { thread: c.thread }))}">${avatar(c.name)}<span>${esc(c.name)}</span><b>${num(c.total)}</b>${icon("chevron-right", 16)}</a>`).join("")}</div>`
-    : `<div>${heading("calendar-days", "By weekday")}${bars(weeks.map((v, i) => [weekdays[i], sum(v)]))}</div>`;
-  return `<div class="patterns"><div>${heading("clock", "Active hours")}<div class="heat">${grid}<span></span>${["00", "04", "08", "12", "16", "20"].map((t) => `<b>${t}</b>`).join("")}</div><div class="legend"><span id="hour">${tip(best)}</span><span>Less ${[1, 2, 3, 4, 5, 6].map((n) => `<i class="tone${n}"></i>`).join("")} More</span></div></div>${rank}</div>`;
+    ? `<div class="ranking">${title("Top conversations")}${chats.map((c) => `<a href="${esc(link("Messages", { thread: c.thread }))}">${avatar(c.name)}<span>${esc(c.name)}</span><b>${num(c.total)}</b></a>`).join("")}</div>`
+    : `<div>${title("By weekday")}${bars(weeks.map((v, i) => [weekdays[i], sum(v)]))}</div>`;
+  return `<div class="patterns"><div>${title("Active hours")}<div class="heat">${grid}<span></span>${["00", "04", "08", "12", "16", "20"].map((t) => `<b>${t}</b>`).join("")}</div><div class="legend"><span id="hour">${tip(best)}</span><span>Less ${[1, 2, 3, 4, 5, 6].map((n) => `<i class="tone${n}"></i>`).join("")} More</span></div></div>${rank}</div>`;
 }
 function wireHeat() {
   const cells = [...page.querySelectorAll(".heat button")];
@@ -181,7 +177,7 @@ function wireHeat() {
 }
 function bars(data, percent = false) {
   const max = percent ? 100 : Math.max(...data.map(([, n]) => n), 1);
-  return `<div class="ranks">${data.map(([key, n]) => `<div><span>${esc(key)}</span><svg width="100%" height="8" aria-hidden="true"><rect width="100%" height="8" rx="4" fill="var(--wash)"/><rect width="${(100 * n) / max}%" height="8" rx="4" fill="var(--accent)"/></svg><b>${num(n)}${percent ? "%" : ""}</b></div>`).join("")}</div>`;
+  return `<div class="ranks">${data.map(([key, n]) => `<div><span>${esc(key)}</span><svg width="100%" height="4" aria-hidden="true"><rect width="100%" height="4" rx="2" fill="var(--ramp1)"/><rect width="${(100 * n) / max}%" height="4" rx="2" fill="var(--fg)"/></svg><b>${num(n)}${percent ? "%" : ""}</b></div>`).join("")}</div>`;
 }
 
 function report(row) {
@@ -205,19 +201,19 @@ function audience(items) {
   const percent = parseFloat(reach["Non-Followers"]);
   const ring =
     percent >= 0 && percent <= 100 && reach["Accounts Reached"]
-      ? `<div class="reach-ring"><svg viewBox="0 0 140 140" aria-hidden="true"><defs>${gradient("ring", spectrum, true)}</defs><circle cx="70" cy="70" r="59" stroke="var(--wash)" stroke-width="11"/><circle cx="70" cy="70" r="59" stroke="url(#ring)" stroke-width="11" transform="rotate(-90 70 70)" pathLength="100" stroke-dasharray="${percent} 100"/></svg><div><strong>${percent}%</strong>of reach from<br>non-followers</div></div>`
+      ? `<div class="reach"><h2 class="figure"><strong>${percent}%</strong> of reach from non-followers</h2><svg class="share" aria-hidden="true"><rect width="${percent}%" height="100%" data-selected/><rect x="${percent}%" width="${100 - percent}%" height="100%"/></svg></div>`
       : "";
   const formatted = (value) =>
     /^\d+$/.test(value) ? num(Number(value)) : esc(value);
   const stats = [
-    [reach, "Accounts Reached", "users"],
-    [reach, "Impressions", "images"],
-    [reach, "Profile visits", "circle-user-round"],
-    [activity, "Content Interactions", "heart"],
-    [people, "Followers", "users"],
-    [people, "Follows", "arrow-up-right"],
-    [people, "Unfollows", "arrow-left"],
-    [activity, "Story Replies", "message-circle"],
+    [reach, "Accounts Reached"],
+    [reach, "Impressions"],
+    [reach, "Profile visits"],
+    [activity, "Content Interactions"],
+    [people, "Followers"],
+    [people, "Follows"],
+    [people, "Unfollows"],
+    [activity, "Story Replies"],
   ].filter(([fields, k]) => fields[k]);
   const cities = percentages(people["Follower Percentage by City"]);
   const ages = percentages(
@@ -228,9 +224,9 @@ function audience(items) {
       items.map((i) => i.title.replace(/^Date Range: /, "")).filter(Boolean),
     ),
   ];
-  return `<section class="audience"><div class="report-date">${icon("calendar-days", 18)}${esc(ranges.join(" · ") || "Instagram report")}</div>
- <div class="overview">${ring}<div class="totals">${stats.map(([fields, k, i]) => `<div>${icon(i, 18)}<span>${esc(k)}</span><strong>${formatted(fields[k])}</strong></div>`).join("")}</div></div>
- <div class="patterns">${cities.length ? `<div>${heading("users", "Top cities")}${bars(cities, true)}</div>` : ""}${ages.length ? `<div>${heading("circle-user-round", "Follower ages")}${bars(ages, true)}</div>` : ""}</div>
+  return `<section class="audience"><div class="report-date">${esc(ranges.join(" · ") || "Instagram report")}</div>
+ <div class="overview">${ring}<div class="stats">${stats.map(([fields, k]) => `<div><span>${esc(k.charAt(0) + k.slice(1).toLowerCase())}</span><strong>${formatted(fields[k])}</strong></div>`).join("")}</div></div>
+ <div class="patterns">${cities.length ? `<div>${title("Top cities")}${bars(cities, true)}</div>` : ""}${ages.length ? `<div>${title("Follower ages")}${bars(ages, true)}</div>` : ""}</div>
  ${items
    .map(
      (row) =>
@@ -264,8 +260,8 @@ export async function insights(args) {
     : await api("insights", { section, kind, year: args.year || "" });
   if (!$("#analysis")) {
     page.innerHTML = `<div id="analysis">
- ${reports && available.length ? `<div class="tabs"><a href="#Insights">${icon("chart-no-axes-column", 18)}Activity</a><a href="#Insights?view=audience">${icon("users", 18)}Audience & reach</a></div>` : ""}
- <div id="measures">${available.map(([k, n, s]) => `<a data-metric="${k}">${icon(s, 17)}${n}</a>`).join("")}</div>
+ ${reports && available.length ? `<div class="tabs"><a href="#Insights">Activity</a><a href="#Insights?view=audience">Audience & reach</a></div>` : ""}
+ <div id="measures" class="modes">${available.map(([k, n]) => `<a data-metric="${k}">${n}</a>`).join("")}</div>
  <div id="breakdown"></div></div>`;
   }
   page
@@ -296,7 +292,7 @@ export async function insights(args) {
   const total = sum(points.map((p) => p.total));
   const graph = timeline(points);
   if (!$("#period")) {
-    output.innerHTML = `<section class="timeline"><div class="trend-head"><div><h2 id="volume"></h2><p id="span"></p></div><label class="picker">${icon("calendar-days", 17)}<select aria-label="Year" id="period"></select></label></div><div id="point"></div><div id="trend"></div></section><div id="patterns"></div>`;
+    output.innerHTML = `<section class="timeline"><div class="trend-head"><div><h2 id="volume" class="figure"></h2><p id="span"></p></div><label class="picker"><select aria-label="Year" id="period"></select></label></div><div id="point"></div><div id="trend"></div></section><div id="patterns"></div>`;
   }
   $("#period").innerHTML = options(
     [["", "All years"], ...years.map((y) => [y, y])],

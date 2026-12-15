@@ -6,7 +6,7 @@ export const esc = (v) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;")
     .replaceAll("'", "&#39;");
-export const icon = (name, size = 21) =>
+export const icon = (name, size = 18) =>
   `<svg width="${size}" height="${size}" aria-hidden="true"><use href="/icons.svg#${name}"></use></svg>`;
 export const num = (n) => n.toLocaleString("en-US");
 export const label = (k) =>
@@ -29,7 +29,7 @@ export const time = (v) =>
 export const avatar = (name) =>
   `<span class="avatar">${esc(Array.from(name || "?")[0].toUpperCase())}</span>`;
 export const empty = (heading, detail = "", symbol = "archive") =>
-  `<div class="empty">${icon(symbol, 35)}<h2>${esc(heading)}</h2><p>${esc(detail)}</p></div>`;
+  `<div class="empty">${icon(symbol, 24)}<h2>${esc(heading)}</h2><p>${esc(detail)}</p></div>`;
 export const options = (list, value) =>
   list
     .map(

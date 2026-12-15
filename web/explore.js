@@ -23,8 +23,7 @@ export function cached(key) {
   return cache.get(key);
 }
 export const href = (route, params) => esc(link(route, params));
-export const title = (symbol, text) =>
-  `<h2>${icon(symbol, 20)}${esc(text)}</h2>`;
+export const title = (text) => `<h2>${esc(text)}</h2>`;
 export function showRows(el, data, route, args, render = rowHTML) {
   el.innerHTML = data.items.length
     ? data.items.map(render).join("") + pager(data)
@@ -38,7 +37,7 @@ export function showRows(el, data, route, args, render = rowHTML) {
 }
 export function controls(el, route, args, groups, placeholder) {
   if (!el.querySelector("form")) {
-    el.innerHTML = `<form class="browse"><label class="find">${icon("search", 17)}<input type="search" placeholder="${placeholder}" aria-label="${placeholder}"></label><select aria-label="Category"><button type="button"><selectedcontent></selectedcontent></button></select><button class="primary">Search</button></form>`;
+    el.innerHTML = `<form class="browse"><label class="find">${icon("search", 16)}<input type="search" placeholder="${placeholder}" aria-label="${placeholder}"></label><select aria-label="Category"><button type="button"><selectedcontent></selectedcontent></button></select><button class="primary">Search</button></form>`;
   }
   const form = el.querySelector("form");
   const input = form.querySelector("input"),

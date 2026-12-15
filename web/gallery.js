@@ -16,11 +16,11 @@ import {
   state,
 } from "./ui.js";
 const tabs = [
-  ["stories", "Stories", "history"],
-  ["posts", "Posts", "grid-3x3"],
-  ["reels", "Reels", "video"],
-  ["archived_posts", "Archived", "archive"],
-  ["recently_deleted_content", "Recently deleted", "clock"],
+  ["stories", "Stories"],
+  ["posts", "Posts"],
+  ["reels", "Reels"],
+  ["archived_posts", "Archived"],
+  ["recently_deleted_content", "Recently deleted"],
 ];
 export async function gallery(args) {
   const kind = tabs.find(([k]) => k === args.kind)?.[0] || "stories";
@@ -57,20 +57,20 @@ export async function gallery(args) {
       page.innerHTML = `<div class="tabs">${tabs
         .filter(([k]) => k !== "reels" || count("Gallery", k))
         .map(
-          ([k, title, i]) =>
-            `<a data-kind="${k}" href="${link("Gallery", { kind: k })}" class="${k === kind ? "selected" : ""}">${icon(i, 18)}${title}</a>`,
+          ([k, title]) =>
+            `<a data-kind="${k}" href="${link("Gallery", { kind: k })}" class="${k === kind ? "selected" : ""}">${title}</a>`,
         )
         .join("")}</div>
- <div class="archive-modes"></div><div class="tools"><span>${num(total)} ${kind === "stories" ? "stories" : "items"}</span><label class="picker">${icon("calendar-days", 17)}<select id="month" aria-label="Filter by month"></select></label><label id="anniversary">Day <input type="date" aria-label="Anniversary date"></label></div>
+ <div class="toolbar"><div class="archive-modes modes"></div><div class="tools"><span></span><label class="picker"><select id="month" aria-label="Filter by month"></select></label><label id="anniversary">Day <input type="date" aria-label="Anniversary date"></label></div></div>
  <section id="gallery" class="${kind === "stories" ? "portrait" : ""}"></section><div id="more"></div>`;
     $(".archive-modes").innerHTML = [
-      ["grid", "grid-3x3", "Grid"],
-      ["calendar", "calendar-days", "Calendar"],
-      ["memory", "sparkles", "On this day"],
+      ["grid", "Grid"],
+      ["calendar", "Calendar"],
+      ["memory", "On this day"],
     ]
       .map(
-        ([v, i, l]) =>
-          `<a href="${esc(link("Gallery", { kind, view: v, month }))}" ${view === v ? 'aria-current="page"' : ""}>${icon(i, 16)}${l}</a>`,
+        ([v, l]) =>
+          `<a href="${esc(link("Gallery", { kind, view: v, month }))}" ${view === v ? 'aria-current="page"' : ""}>${l}</a>`,
       )
       .join("");
     $("#anniversary").hidden = view !== "memory";
@@ -104,7 +104,15 @@ export async function gallery(args) {
       tab.classList.toggle("selected", tab.dataset.kind === kind);
     }
     $(".tools span").textContent =
-      num(total) + " " + (kind === "stories" ? "stories" : "items");
+      num(total) +
+      " " +
+      (kind === "stories"
+        ? total === 1
+          ? "story"
+          : "stories"
+        : total === 1
+          ? "item"
+          : "items");
     $("#gallery").dataset.kind = kind;
     $("#gallery").dataset.month = month;
     $("#gallery").classList.toggle("portrait", kind === "stories");
@@ -139,7 +147,8 @@ export async function gallery(args) {
     all.push(...data.items);
     const target = $("#gallery");
     if (view === "memory")
-      $(".tools span").textContent = num(data.total) + " memories";
+      $(".tools span").textContent =
+        num(data.total) + (data.total === 1 ? " memory" : " memories");
     if (view === "calendar" && start) target.innerHTML = calendar(start, all);
     else if (!all.length && view === "memory")
       target.innerHTML = empty(
@@ -158,14 +167,14 @@ export async function gallery(args) {
       if (title !== previous) {
         target.insertAdjacentHTML(
           "beforeend",
-          `<h2>${title}</h2><div class="grid"></div>`,
+          `<section class="year"><h2>${title}</h2><div class="grid"></div></section>`,
         );
         previous = title;
       }
       const a = row.media[0];
-      target.lastElementChild.insertAdjacentHTML(
+      target.lastElementChild.lastElementChild.insertAdjacentHTML(
         "beforeend",
-        `<button class="tile" data-open="${row.id}" aria-label="View ${date(row.stamp)}"><span class="tiledate">${date(row.stamp, { day: "numeric", month: "short" })}</span>${asset(a, true)}<span class="type">${row.media.length > 1 ? icon("layers", 18) : a?.type === "video" ? icon("play", 16) : ""}</span></button>`,
+        `<button class="tile" data-open="${row.id}" aria-label="View ${date(row.stamp)}"><span class="frame-image">${asset(a, true)}</span><span class="tiledate">${date(row.stamp, { day: "numeric", month: "short" })}${row.media.length > 1 ? icon("layers", 14) : a?.type === "video" ? icon("play", 14) : ""}</span></button>`,
       );
     }
     bindViewer(all);

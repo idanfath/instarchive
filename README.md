@@ -4,9 +4,9 @@
   <p><strong>Explore your Instagram history on your own computer.</strong></p>
   <p>Find an old conversation, replay a story, or see what changed between two exports.</p>
   <p>
-    <img alt="Python 3.11 or later" src="https://img.shields.io/badge/Python-3.11%2B-6741c9?style=flat-square">
-    <img alt="SQLite with FTS5" src="https://img.shields.io/badge/SQLite-FTS5-c82572?style=flat-square">
-    <img alt="Works offline" src="https://img.shields.io/badge/Works-offline-b84910?style=flat-square">
+    <img alt="Python 3.11 or later" src="https://img.shields.io/badge/Python-3.11%2B-29292c?style=flat-square">
+    <img alt="SQLite with FTS5" src="https://img.shields.io/badge/SQLite-FTS5-29292c?style=flat-square">
+    <img alt="Works offline" src="https://img.shields.io/badge/Works-offline-c42a1d?style=flat-square">
   </p>
   <p>
     <a href="#quick-start">Quick start</a> ·
@@ -132,5 +132,6 @@ Set `CHROME_PATH` to an installed Chrome executable to skip the Chromium downloa
 
 ---
 
+Typeface [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk) · [License](web/LICENSE-hanken-grotesk)<br>
 Icons from [Lucide](https://lucide.dev) · [License](web/LICENSE-lucide)<br>
 Offline map based on Natural Earth land outlines from [world-atlas](https://github.com/topojson/world-atlas) · [License](web/LICENSE-world-atlas)

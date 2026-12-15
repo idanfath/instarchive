@@ -30,7 +30,7 @@ function markActive() {
 function mountInbox(chats, merge, address) {
   page.innerHTML = `<section class="inbox"><div class="chats">
  <div class="chattools">
- <label class="find">${icon("search", 17)}<input type="search" placeholder="Chats and messages" aria-label="Find a chat" id="filter"></label>
+ <label class="find">${icon("search", 16)}<input type="search" placeholder="Chats and messages" aria-label="Find a chat" id="filter"></label>
  <div class="pills"><button id="all" class="on">All ${num(chats.length)}</button><button id="requests">Requests</button></div>
  ${older().length ? `<a class="out" href="${address({ merge: merge ? "" : "1" })}">${merge ? "Show this snapshot only" : "Include earlier messages"}</a>` : ""}
  </div><div id="people"></div><div id="inbox-results" hidden></div></div><div id="thread"></div></section>`;
@@ -145,11 +145,11 @@ export async function messages(args) {
   markActive();
   if (!active) {
     $("#thread").innerHTML =
-      `<div class="chat-intro"><div class="intro-icon">${icon("send", 39)}</div><h2>Your messages</h2><p>${num(chats.reduce((v, c) => v + c.total, 0))} messages across ${num(chats.length)} conversations</p><div class="recent">${chats
+      `<div class="chat-intro"><h2>Your messages</h2><p>${num(chats.reduce((v, c) => v + c.total, 0))} messages across ${num(chats.length)} conversations</p><div class="recent">${chats
         .slice(0, 4)
         .map(
           (c) =>
-            `<a href="${address({ thread: c.thread })}">${avatar(c.name)}<span>${esc(c.name)}</span></a>`,
+            `<a href="${address({ thread: c.thread })}">${avatar(c.name)}<span>${esc(c.name)}</span><small>${num(c.total)}</small></a>`,
         )
         .join("")}</div></div>`;
     return;
@@ -161,8 +161,8 @@ export async function messages(args) {
  <div id="stream"></div>
  <section id="chat-info" hidden><div class="info-top"><h2>Conversation details</h2><button aria-label="Close details" id="close-info">${icon("x")}</button></div>
  <div class="chat-profile">${avatar(active.name)}<h2>${esc(active.name)}</h2><small>${num(active.total)} messages · Latest ${date(active.stamp)}</small><details><summary>Participants</summary><p>${esc(active.people || active.name)}</p></details></div>
- <form id="jump-form"><label for="jump-date">${icon("calendar-days", 18)} Jump to date</label><input id="jump-date" type="date" required><button class="primary">Go</button></form><p id="jump-note" role="status"></p>
- <div class="pills"><button class="on" id="shared-media">${icon("images", 16)} Media</button><button id="shared-links">${icon("link", 16)} Links</button></div>
+ <form id="jump-form"><label for="jump-date">Jump to date</label><input id="jump-date" type="date" required><button class="primary">Go</button></form><p id="jump-note" role="status"></p>
+ <div class="pills"><button class="on" id="shared-media">Media</button><button id="shared-links">Links</button></div>
  <div id="shared"></div></section>`;
   const info = $("#chat-info");
   const shared = $("#shared");
@@ -253,7 +253,7 @@ export async function messages(args) {
     input = $("#lookupForm input");
   const newest = document.createElement("button");
   newest.className = "to-latest";
-  newest.innerHTML = icon("arrow-down", 17) + " Latest";
+  newest.innerHTML = icon("arrow-down", 16) + " Latest";
   newest.hidden = true;
   stream.after(newest);
   const base = { section: "Messages", thread, merge };
