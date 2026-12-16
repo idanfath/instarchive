@@ -43,6 +43,8 @@ main:has(.messages) {
   padding: 0 8px 8px;
 }
 .chat {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 62px;
   gap: 12px;
   padding: 10px 8px;
   border-radius: 8px;

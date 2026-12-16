@@ -171,6 +171,65 @@ class ArchiveTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             compare(self.db, 1, 2)
 
+    def test_merged_versions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            texts = [["kept", "early"], ["kept"], ["kept", "early", "late"]]
+            # Folder order differs from date order, so ids cannot stand in for dates.
+            for name, day, lines in zip("cab", ("01", "02", "03"), texts):
+                folder = sample(root).rename(root / f"{name}-2026-{day}-14")
+                write(
+                    folder,
+                    "your_instagram_activity/messages/inbox/nara_123/message_1.json",
+                    {
+                        "messages": [
+                            {"timestamp_ms": i + 1, "sender_name": "N", "content": t}
+                            for i, t in enumerate(lines)
+                        ]
+                    },
+                )
+            build(root)
+            db = sqlite3.connect(root / "archive.sqlite")
+            db.row_factory = sqlite3.Row
+            ids = {row["day"][5:7]: row["id"] for row in catalog(db)}
+            args = {"section": "Messages", "thread": "nara_123", "merge": "1"}
+
+            def versions(month):
+                found = items(db, ids[month], args)["items"]
+                return {(row["body"], row["snapshot"]) for row in found}
+
+            first, second, third = ids["01"], ids["02"], ids["03"]
+            self.assertEqual(versions("01"), {("kept", first), ("early", first)})
+            self.assertEqual(versions("02"), {("kept", second), ("early", first)})
+            self.assertEqual(
+                versions("03"), {(text, third) for text in ("kept", "early", "late")}
+            )
+            self.assertEqual(chats(db, second, {"merge": "1"})[0]["total"], 2)
+            self.assertEqual(
+                items(db, second, {**args, "q": "early"})["items"][0]["snapshot"], first
+            )
+            db.close()
+
+    def test_caching_and_reuse(self):
+        conn = HTTPConnection("127.0.0.1", self.http.server_port)
+        try:
+            conn.request("GET", "/app.js")
+            response = conn.getresponse()
+            response.read()
+            tag = response.headers["ETag"]
+            socket = conn.sock
+            conn.request("GET", "/app.js", headers={"If-None-Match": tag})
+            response = conn.getresponse()
+            self.assertEqual((response.status, response.read()), (304, b""))
+            conn.request("GET", "/api/catalog")
+            response = conn.getresponse()
+            response.read()
+            self.assertEqual(response.headers["Cache-Control"], "no-store")
+            self.assertIsNotNone(socket)
+            self.assertIs(conn.sock, socket)
+        finally:
+            conn.close()
+
     def test_paging_and_search(self):
         args = {"section": "Messages", "thread": "nara_123"}
         page = items(self.db, 2, args)

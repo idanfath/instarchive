@@ -1,6 +1,7 @@
 import json
 import re
-from collections import Counter
+import time
+from collections import Counter, defaultdict
 
 
 def rows(db, sql, *params):
@@ -10,7 +11,7 @@ def rows(db, sql, *params):
 def catalog(db):
     return rows(
         db,
-        """SELECT s.*,(SELECT count(*) FROM issues WHERE snapshot=s.id) missing,
+        """SELECT s.id,s.account,s.name,s.bio,s.folder,s.day,s.source,(SELECT count(*) FROM issues WHERE snapshot=s.id) missing,
         (SELECT count(*) FROM files WHERE snapshot=s.id) files FROM snapshots s ORDER BY account,day DESC,id DESC""",
     )
 
@@ -35,37 +36,48 @@ def search_phrase(q):
     return " AND ".join(terms[:24])
 
 
-def scope(sid, merged):
+def scope(db, sid, merged):
+    """Conditions selecting one snapshot, or the newest copy of every message up to it."""
     if not merged:
-        return "items", []
+        return ["i.snapshot=?"], [sid]
+    account, rank = db.execute(
+        "SELECT account,rank FROM snapshots WHERE id=?", (sid,)
+    ).fetchone() or ("", 0)
+    ids = [
+        row[0]
+        for row in db.execute(
+            "SELECT id FROM snapshots WHERE account=? AND rank<=?", (account, rank)
+        )
+    ]
+    # The unary plus keeps the planner on the thread-first index, already in date order.
     return (
-        """(SELECT * FROM (SELECT i.*,row_number() OVER(PARTITION BY identity ORDER BY s.day DESC,s.id DESC) AS version
-    FROM items i JOIN snapshots s ON s.id=i.snapshot JOIN snapshots target ON target.id=?
-    WHERE s.account=target.account AND (s.day,s.id)<=(target.day,target.id) AND i.section='Messages') WHERE version=1)""",
-        [sid],
+        [
+            f"+i.snapshot IN ({','.join('?' * len(ids))})",
+            "i.until>?",
+            "i.thread IS NOT NULL",
+        ],
+        [*ids, rank],
     )
 
 
 def chats(db, sid, args):
-    source, params = scope(sid, args.get("merge"))
-    where = "" if params else "AND i.snapshot=?"
+    where, params = scope(db, sid, args.get("merge"))
+    where = " AND ".join([*where, "i.thread IS NOT NULL"])
     return rows(
         db,
-        f"""WITH ranked AS (SELECT i.id,i.thread,i.snapshot,i.stamp,i.title,i.body,
-    row_number() OVER(PARTITION BY i.thread ORDER BY i.stamp DESC,i.id DESC) AS n,
-    count(*) OVER(PARTITION BY i.thread) AS total FROM {source} i WHERE i.section='Messages' {where})
-    SELECT r.*,c.name,c.people,c.folder FROM ranked r JOIN chats c USING(snapshot,thread)
-    WHERE n=1 ORDER BY stamp DESC""",
-        sid,
+        f"""WITH threads AS (SELECT i.thread,count(*) total FROM items i WHERE {where} GROUP BY i.thread)
+    SELECT m.id,m.thread,m.snapshot,m.stamp,m.title,m.body,t.total,c.name,c.people,c.folder
+    FROM threads t JOIN items m ON m.id=(SELECT i.id FROM items i WHERE i.thread=t.thread AND {where}
+    ORDER BY i.stamp DESC,i.id DESC LIMIT 1)
+    JOIN chats c ON c.snapshot=m.snapshot AND c.thread=m.thread ORDER BY m.stamp DESC""",
+        *params,
+        *params,
     )
 
 
 def items(db, sid, args):
     merged = args.get("merge") and args.get("section") == "Messages"
-    source, params = scope(sid, merged)
-    where = ["1"] if merged else ["i.snapshot=?"]
-    if not merged:
-        params.append(sid)
+    where, params = scope(db, sid, merged)
     for key in ("section", "kind", "thread", "id"):
         if args.get(key):
             where.append(f"i.{key}=?")
@@ -91,8 +103,17 @@ def items(db, sid, args):
         if phrase:
             if args.get("body_only"):
                 phrase = f"body : ({phrase})"
-            where.append("i.id IN (SELECT rowid FROM search WHERE search MATCH ?)")
-            params.append(phrase)
+            span = db.execute(
+                "SELECT first,last FROM snapshots WHERE id=?", (sid,)
+            ).fetchone()
+            if merged or not span:
+                where.append("i.id IN (SELECT rowid FROM search WHERE search MATCH ?)")
+                params.append(phrase)
+            else:
+                where.append(
+                    "i.id IN (SELECT rowid FROM search WHERE search MATCH ? AND rowid BETWEEN ? AND ?)"
+                )
+                params.extend([phrase, *span])
         else:
             where.append(
                 "instr(i.body,?)>0"
@@ -119,13 +140,12 @@ def items(db, sid, args):
     if args.get("only") == "links":
         where.append("i.links!='[]'")
     if args.get("creator"):
-        db.create_function("creator", 2, creator)
-        where.append("lower(creator(i.title,i.body))=lower(?)")
-        params.append(args["creator"])
+        where.append("i.creator=?")
+        params.append(args["creator"].lower())
     total = None
     if args.get("summary"):
         total = db.execute(
-            f"SELECT count(*) FROM {source} i WHERE {' AND '.join(where)}", params
+            f"SELECT count(*) FROM items i WHERE {' AND '.join(where)}", params
         ).fetchone()[0]
     offset = max(0, int(args.get("offset", 0)))
     limit = min(60, max(1, int(args.get("limit", 60))))
@@ -137,7 +157,7 @@ def items(db, sid, args):
         else:
             condition = "i.stamp>=?"
             pivot = int(args["at"])
-        base = f"FROM {source} i WHERE {' AND '.join(where)}"
+        base = f"FROM items i WHERE {' AND '.join(where)}"
         target = db.execute(
             f"SELECT i.stamp,i.id {base} AND {condition} ORDER BY i.stamp,i.id LIMIT 1",
             (*params, pivot),
@@ -151,7 +171,7 @@ def items(db, sid, args):
                 ).fetchone()[0]
                 - 18,
             )
-    sql = f"""SELECT i.*,c.name AS chat,r.data AS reactions FROM {source} i LEFT JOIN chats c ON c.snapshot=i.snapshot AND c.thread=i.thread
+    sql = f"""SELECT i.*,c.name AS chat,r.data AS reactions FROM items i LEFT JOIN chats c ON c.snapshot=i.snapshot AND c.thread=i.thread
     LEFT JOIN reactions r ON r.item=i.id
     WHERE {" AND ".join(where)} ORDER BY i.stamp DESC,i.id DESC LIMIT ? OFFSET ?"""
     result = rows(db, sql, *params, limit + 1, offset)
@@ -159,7 +179,8 @@ def items(db, sid, args):
         for key in ("links", "media"):
             item[key] = json.loads(item[key])
         item["reactions"] = json.loads(item["reactions"] or "[]")
-        item.pop("identity")
+        for key in ("identity", "creator", "until"):
+            item.pop(key)
     return {
         "target": target[1] if target else None,
         "total": total,
@@ -182,11 +203,12 @@ def compare(db, sid, older):
             rows(
                 db,
                 """SELECT i.section,i.kind,? change,count(*) total
-        FROM items i WHERE i.snapshot=? AND (i.section IN ('Gallery','Messages') OR
+        FROM items i INDEXED BY comparison WHERE i.snapshot=?
+        AND NOT EXISTS (SELECT 1 FROM items b WHERE b.snapshot=? AND b.identity=i.identity)
+        AND (i.section IN ('Gallery','Messages') OR
         (i.section='Connections' AND i.kind IN ('followers','following','close_friends','blocked_profiles')) OR
         (i.section='Activity' AND i.kind IN ('saved_posts','liked_posts','post_comments')))
-        AND EXISTS (SELECT 1 FROM files f WHERE f.snapshot=? AND f.section=i.section AND f.kind=i.kind)
-        AND NOT EXISTS (SELECT 1 FROM items b WHERE b.snapshot=? AND b.identity=i.identity)
+        AND (i.section,i.kind) IN (SELECT section,kind FROM files WHERE snapshot=?)
         GROUP BY i.section,i.kind""",
                 label,
                 current,
@@ -197,38 +219,61 @@ def compare(db, sid, older):
     return result
 
 
+def local_times(db, where, *params, group="NULL"):
+    """Yield (local time, total, group). Dates are counted per quarter hour, which every
+    UTC offset is a multiple of, so only a fraction of the records need converting."""
+    for quarter, value, total in db.execute(
+        f"""SELECT stamp/900000 quarter,{group} value,count(*) FROM items
+        WHERE {where} AND stamp>0 GROUP BY quarter,value ORDER BY quarter""",
+        params,
+    ):
+        yield time.localtime(quarter * 900), total, value
+
+
 def insights(db, sid, args):
     params = [sid, args["section"], args["kind"]]
-    scope = "snapshot=? AND section=? AND kind=? AND stamp>0"
-    months = rows(
-        db,
-        f"""SELECT strftime('%Y-%m',stamp/1000,'unixepoch','localtime') month,
-        count(*) total FROM items WHERE {scope} GROUP BY month ORDER BY month""",
-        *params,
-    )
+    scope = "snapshot=? AND section=? AND kind=?"
+    months, hours = defaultdict(int), {}
+    for at, total, _ in local_times(db, scope, *params):
+        months[at[:2]] += total
+        year, _, _, hour, _, _, weekday, _, _ = at
+        if year not in hours:
+            hours[year] = Counter()
+        hours[year][weekday, hour] += total
     year = args.get("year", "")
-    if year and year in {r["month"][:4] for r in months}:
+    if year.isdigit() and int(year) in hours:
+        slots = hours[int(year)]
         scope += (
             " AND stamp>=unixepoch(?, 'utc')*1000 AND stamp<unixepoch(?, 'utc')*1000"
         )
         params.extend([year + "-01-01", str(int(year) + 1) + "-01-01"])
-    hours = rows(
-        db,
-        f"""SELECT strftime('%w%H',stamp/1000,'unixepoch','localtime') slot,
-        count(*) total FROM items WHERE {scope} GROUP BY slot""",
-        *params,
-    )
+    else:
+        slots = sum(hours.values(), Counter())
     chats = []
     if args["section"] == "Messages":
         chats = rows(
             db,
             f"""SELECT ranked.thread,ranked.total,c.name FROM (
-        SELECT snapshot,thread,count(*) total FROM items WHERE {scope}
+        SELECT snapshot,thread,count(*) total FROM items WHERE {scope} AND stamp>0
         GROUP BY snapshot,thread ORDER BY total DESC,thread LIMIT 5
         ) ranked JOIN chats c USING(snapshot,thread) ORDER BY ranked.total DESC,ranked.thread""",
             *params,
         )
-    return {"months": months, "hours": hours, "chats": chats}
+    return {
+        "months": [
+            {"month": f"{y:04}-{m:02}", "total": n}
+            for (y, m), n in sorted(months.items())
+        ],
+        # Slots count weekdays from Sunday, Python from Monday.
+        "hours": sorted(
+            (
+                {"slot": f"{(weekday + 1) % 7}{hour:02}", "total": n}
+                for (weekday, hour), n in slots.items()
+            ),
+            key=lambda row: row["slot"],
+        ),
+        "chats": chats,
+    }
 
 
 def creator(title, body):
@@ -245,22 +290,21 @@ def creator(title, body):
 
 
 def activity(db, sid):
-    days = rows(
-        db,
-        """SELECT date(stamp/1000,'unixepoch','localtime') day,kind,count(*) total
-        FROM items WHERE snapshot=? AND section='Activity' AND stamp>0 GROUP BY day,kind ORDER BY day""",
-        sid,
-    )
-    by_year = {}
-    for year, title, body in db.execute(
-        """SELECT strftime('%Y',stamp/1000,'unixepoch','localtime'),title,body FROM items
-            WHERE snapshot=? AND section='Activity' AND kind='liked_posts' AND stamp>0""",
-        (sid,),
-    ):
-        user = creator(title, body)
-        if user:
-            by_year.setdefault(year, Counter())[user] += 1
-    return {"days": days, "leaders": {k: v.most_common(5) for k, v in by_year.items()}}
+    days, leaders = defaultdict(int), {}
+    for at, total, _ in local_times(db, "snapshot=? AND section='Activity'", sid):
+        days[at[:3]] += total
+    likes = "snapshot=? AND kind='liked_posts' AND creator!=''"
+    for at, total, user in local_times(db, likes, sid, group="creator"):
+        if at[0] not in leaders:
+            leaders[at[0]] = Counter()
+        leaders[at[0]][user] += total
+    return {
+        "days": [
+            {"day": f"{y:04}-{m:02}-{d:02}", "total": n}
+            for (y, m, d), n in sorted(days.items())
+        ],
+        "leaders": {year: users.most_common(5) for year, users in leaders.items()},
+    }
 
 
 def collections(db, sid):

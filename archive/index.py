@@ -7,6 +7,9 @@ from collections import Counter
 from datetime import date
 from pathlib import Path
 
+from .query import creator
+
+VERSION = 2
 IDENTITY = "personal_information/personal_information/personal_information.json"
 GALLERY = {"stories", "posts", "archived_posts", "recently_deleted_content", "reels"}
 EXTENSIONS = {
@@ -25,24 +28,38 @@ EXTENSIONS = {
     ".m4a",
     ".wav",
 }
-SCHEMA = """
-PRAGMA user_version=1;
+SCHEMA = f"""
+PRAGMA user_version={VERSION};
 CREATE TABLE reactions(item INTEGER PRIMARY KEY, data TEXT);
-CREATE TABLE snapshots(id INTEGER PRIMARY KEY, account TEXT, name TEXT, bio TEXT, folder TEXT UNIQUE, day TEXT, source TEXT);
+CREATE TABLE snapshots(id INTEGER PRIMARY KEY, account TEXT, name TEXT, bio TEXT, folder TEXT UNIQUE, day TEXT, source TEXT,
+    rank INTEGER, first INTEGER, last INTEGER);
 CREATE TABLE files(snapshot INTEGER, section TEXT, kind TEXT, path TEXT, count INTEGER);
 CREATE TABLE items(id INTEGER PRIMARY KEY, snapshot INTEGER, section TEXT, kind TEXT, thread TEXT,
-    stamp INTEGER, title TEXT, body TEXT, links TEXT, media TEXT, identity TEXT);
+    stamp INTEGER, title TEXT, body TEXT, links TEXT, media TEXT, identity INTEGER, creator TEXT, until INTEGER);
 CREATE TABLE assets(id INTEGER PRIMARY KEY, snapshot INTEGER, path TEXT, UNIQUE(snapshot,path));
 CREATE TABLE chats(snapshot INTEGER, thread TEXT, name TEXT, people TEXT, folder TEXT, PRIMARY KEY(snapshot,thread));
 CREATE TABLE issues(snapshot INTEGER, path TEXT, reason TEXT);
 """
+# Item ids are contiguous within a snapshot, which lets text search skip the others.
+# `until` is the rank of the next snapshot of the account that repeats a message. In a
+# merged view up to rank N, the newest copy of each message is the one with until > N.
 INDEXES = """
+UPDATE snapshots SET rank=r.rank FROM
+    (SELECT id,row_number() OVER(ORDER BY day,id) rank FROM snapshots) r WHERE r.id=snapshots.id;
+UPDATE snapshots SET first=r.first,last=r.last FROM
+    (SELECT snapshot,min(id) first,max(id) last FROM items GROUP BY snapshot) r WHERE r.snapshot=snapshots.id;
+UPDATE items SET until=r.until FROM
+    (SELECT i.id,lead(s.rank,1,1<<40) OVER(PARTITION BY s.account,i.identity ORDER BY s.rank) until
+    FROM items i JOIN snapshots s ON s.id=i.snapshot WHERE i.section='Messages') r WHERE r.id=items.id;
 CREATE INDEX timeline ON items(snapshot,section,kind,stamp DESC,id DESC);
 CREATE INDEX conversation ON items(snapshot,thread,stamp DESC,id DESC);
-CREATE INDEX comparison ON items(snapshot,identity);
-CREATE VIRTUAL TABLE search USING fts5(title,body,chat,tokenize='unicode61 remove_diacritics 2');
+CREATE INDEX merged ON items(thread,stamp DESC,id DESC,snapshot,until) WHERE thread IS NOT NULL;
+CREATE INDEX comparison ON items(snapshot,identity,section,kind);
+CREATE INDEX creators ON items(snapshot,kind,creator,stamp) WHERE creator!='';
+CREATE VIRTUAL TABLE search USING fts5(title,body,chat,tokenize='unicode61 remove_diacritics 2',prefix='1 2');
 INSERT INTO search(rowid,title,body,chat) SELECT i.id,i.title,i.body,c.name FROM items i
 LEFT JOIN chats c ON c.snapshot=i.snapshot AND i.thread=c.thread;
+ANALYZE;
 """
 
 
@@ -172,7 +189,7 @@ def flatten(row):
 def fingerprint(parts):
     return hashlib.blake2b(
         json.dumps(parts, ensure_ascii=False).encode(), digest_size=16
-    ).hexdigest()
+    ).digest()
 
 
 class Importer:
@@ -190,7 +207,7 @@ class Importer:
         if not self.user:
             raise ValueError(f"No username in {folder.name}")
         self.sid = db.execute(
-            "INSERT INTO snapshots VALUES(NULL,?,?,?,?,?,?)",
+            "INSERT INTO snapshots VALUES(NULL,?,?,?,?,?,?,NULL,NULL,NULL)",
             (self.user, field("Name"), field("Bio"), folder.name, *export_day(folder)),
         ).lastrowid
 
@@ -240,9 +257,14 @@ class Importer:
             )
         digest = fingerprint(key)
         self.seen[digest] += 1
-        identity = f"{digest}.{self.seen[digest]}"
+        identity = int.from_bytes(
+            hashlib.blake2b(
+                digest + self.seen[digest].to_bytes(4), digest_size=8
+            ).digest(),
+            signed=True,
+        )
         return self.db.execute(
-            "INSERT INTO items VALUES(NULL,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO items VALUES(NULL,?,?,?,?,?,?,?,?,?,?,?,NULL)",
             (
                 self.sid,
                 section,
@@ -254,6 +276,7 @@ class Importer:
                 json.dumps(links),
                 json.dumps(media),
                 identity,
+                creator(title, body) if section == "Activity" else None,
             ),
         ).lastrowid
 

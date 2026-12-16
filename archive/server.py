@@ -1,6 +1,7 @@
 import hashlib
 import json
 import mimetypes
+import os
 import re
 import shutil
 import sqlite3
@@ -14,7 +15,7 @@ from urllib.parse import parse_qsl, urlsplit
 from .query import query
 
 WEB = Path(__file__).resolve().parent.parent / "web"
-WORKERS = threading.Semaphore(3)
+WORKERS = threading.Semaphore(max(3, min(8, (os.cpu_count() or 4) - 2)))
 
 
 def thumbnail(path, cache, full):
@@ -75,6 +76,11 @@ def thumbnail(path, cache, full):
 
 
 class Handler(BaseHTTPRequestHandler):
+    # Reuse connections, and send headers and body without waiting for an ACK between them.
+    protocol_version = "HTTP/1.1"
+    disable_nagle_algorithm = True
+    cache = "no-store"
+
     def log_message(self, *args):
         pass
 
@@ -86,14 +92,15 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", self.cache)
         super().end_headers()
 
     def do_GET(self):
+        self.cache = "no-store"
         try:
             self.serve()
         except (BrokenPipeError, ConnectionResetError):
-            pass
+            self.close_connection = True
         except (FileNotFoundError, NotADirectoryError):
             self.send_error(404)
         except (KeyError, ValueError, OverflowError, sqlite3.Error):
@@ -109,9 +116,9 @@ class Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         path = url.path
         if path == "/":
-            return self.file(WEB / "index.html")
+            return self.static("index.html")
         if re.fullmatch(r"/[a-z-]+\.(css|js|svg|woff2)", path):
-            return self.file(WEB / path[1:])
+            return self.static(path[1:])
         root = self.server.content
         with closing(
             sqlite3.connect((root / "archive.sqlite").as_uri() + "?mode=ro", uri=True)
@@ -149,7 +156,18 @@ class Handler(BaseHTTPRequestHandler):
                         return self.file(asset, mode == "original")
         self.send_error(404)
 
-    def file(self, path, download=False):
+    def static(self, name):
+        """Let the browser keep the app's own files. Archive data stays uncached."""
+        stat = (WEB / name).stat()
+        tag = f'"{stat.st_mtime_ns:x}-{stat.st_size:x}"'
+        self.cache = "no-cache"
+        if self.headers.get("If-None-Match") == tag:
+            self.send_response(304)
+            self.send_header("ETag", tag)
+            return self.end_headers()
+        return self.file(WEB / name, tag=tag)
+
+    def file(self, path, download=False, tag=None):
         length = path.stat().st_size
         start, end = 0, length - 1
         interval = self.headers.get("Range")
@@ -169,6 +187,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(206 if interval else 200)
         if interval:
             self.send_header("Content-Range", f"bytes {start}-{end}/{length}")
+        if tag:
+            self.send_header("ETag", tag)
         if download:
             self.send_header("Content-Disposition", "attachment")
         self.send_header("Accept-Ranges", "bytes")
@@ -183,6 +203,7 @@ class Handler(BaseHTTPRequestHandler):
             while remaining > 0:
                 chunk = stream.read(min(remaining, 131072))
                 if not chunk:
+                    self.close_connection = True
                     break
                 self.wfile.write(chunk)
                 remaining -= len(chunk)
