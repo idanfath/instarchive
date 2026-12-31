@@ -1,29 +1,23 @@
-<div align="center">
-  <img src="web/mark.svg" width="76" height="76" alt="">
-  <h1>Instarchive</h1>
-  <p><strong>Explore your Instagram history on your own computer.</strong></p>
-  <p>Find an old conversation, replay a story, or see what changed between two exports.</p>
-  <p>
-    <img alt="Python 3.11 or later" src="https://img.shields.io/badge/Python-3.11%2B-29292c?style=flat-square">
-    <img alt="SQLite with FTS5" src="https://img.shields.io/badge/SQLite-FTS5-29292c?style=flat-square">
-    <img alt="Works offline" src="https://img.shields.io/badge/Works-offline-c42a1d?style=flat-square">
-  </p>
-  <p>
-    <a href="#quick-start">Quick start</a> ·
-    <a href="#import-your-data">Import your data</a> ·
-    <a href="#gallery">Gallery</a> ·
-    <a href="#privacy">Privacy</a> ·
-    <a href="#development">Development</a>
-  </p>
-</div>
+# Instarchive
 
-![Insights showing monthly message volume, active hours and top conversations](docs/screenshots/insights.png)
+Browse your Instagram JSON exports offline. Search old chats, replay stories, and compare exports from the same account. Everything runs locally with Python, SQLite, and plain JavaScript.
 
-Instarchive reads Instagram JSON exports and builds a searchable local archive. You can keep multiple accounts and snapshots together. The viewer runs without an Instagram login, a cloud service or a frontend build.
+![Message activity and top conversations in Instarchive](docs/screenshots/insights.png)
+
+<details>
+<summary>More screenshots (demo data)</summary>
+
+| Archive | Messages |
+| --- | --- |
+| ![Stories by month](docs/screenshots/archive.png) | ![Search within a chat](docs/screenshots/messages.png) |
+| **Connections** | **Activity** |
+| ![Mutual follows](docs/screenshots/connections.png) | ![Activity by day](docs/screenshots/activity.png) |
+
+</details>
 
 ## Quick start
 
-Use **Python 3.11+** with SQLite FTS5. Try two fictional snapshots before adding any personal data.
+Requires Python 3.11+ with SQLite FTS5. Try the demo with two fictional exports in a temporary folder.
 
 ```sh
 git clone https://github.com/idanfath/instarchive.git
@@ -31,95 +25,23 @@ cd instarchive
 python3 demo.py
 ```
 
-Open the local address printed in your terminal. The demo uses a temporary directory and leaves your exports untouched. Press **Ctrl+C** to stop it.
+Open the URL printed in the terminal. Press Ctrl+C to stop the server.
 
-For video thumbnails, install FFmpeg. For HEIC previews, install ImageMagick with HEIC support. Audio and video playback depend on your browser's codecs.
+## Use your own data
 
-## Import your data
+1. Download your Instagram data in **JSON** format. Include media for photos, stories, and videos.
+2. Extract each export into its own folder under `content/`. If Instagram splits one export across several ZIPs, extract them into the same folder.
+3. Run `python3 run.py --rebuild` and open [localhost:8000](http://127.0.0.1:8000).
 
-1. Request an export of your Instagram information in **JSON** format. Include media if you want to browse photos, stories and videos. For comparisons, choose consistent categories and date ranges.
-2. Extract each export into a separate folder under `content/`. If one export comes in several ZIP files, merge their folder trees into the same snapshot.
-3. Run the command below and open [Instarchive on localhost](http://127.0.0.1:8000).
+Use `python3 run.py` next time. Rebuild after adding or removing exports. To keep exports elsewhere, pass `--content /path/to/exports`.
 
-```sh
-python3 run.py --rebuild
-```
+Optional tools include FFmpeg for video thumbnails and ImageMagick with HEIC support for HEIC previews.
 
-```text
-content/
-├── instagram-maya-2026-01-14-example/
-│   ├── personal_information/personal_information/personal_information.json
-│   ├── connections/
-│   ├── media/
-│   └── your_instagram_activity/
-└── instagram-maya-2026-02-14-example/
-    └── …
-```
+> **Privacy** — The server listens on `127.0.0.1`. Other users on the same machine may be able to access it while it runs. Git ignores `content/`, but the index and cached thumbnails are unencrypted. Removing an export leaves its thumbnails in `content/.cache/`.
 
-On later visits, run `python3 run.py`. Stop the viewer and rebuild after adding or removing snapshots. Choose an account in the sidebar and a snapshot date at the top of the page.
+## Tests
 
-<details>
-<summary><strong>Snapshot dates, account names and server options</strong></summary>
-
-Keep the original export folder names when possible. Instarchive checks the folder name for a date, then request history, then the profile file's modification date. **Profile** shows which source it used. Accounts are grouped by exported username, so a rename can split one account across two entries.
-
-| Option | Purpose |
-| --- | --- |
-| `--content /path/to/exports` | Read snapshots from another parent directory |
-| `--port 8080` | Serve the viewer on a different port |
-| `--index-only` | Rebuild the index without starting the server |
-| `--rebuild` | Refresh the index before opening the viewer |
-
-</details>
-
-## Gallery
-
-All screenshots use fictional accounts and generated media. Click any image for a closer look.
-
-| Archive · Dark mode | Messages · Light mode |
-| --- | --- |
-| [![Story thumbnails grouped by year](docs/screenshots/archive.png)](docs/screenshots/archive.png) | [![A highlighted search match inside a conversation](docs/screenshots/messages.png)](docs/screenshots/messages.png) |
-| Browse by month, pick a calendar day or revisit **On this day** across years. | Search the inbox, jump to a match and scroll in either direction to load more messages. |
-| **Connections · Light mode** | **Your activity · Dark mode** |
-| [![Mutual connections and follow dates](docs/screenshots/connections.png)](docs/screenshots/connections.png) | [![Activity calendar and most liked creators](docs/screenshots/activity.png)](docs/screenshots/activity.png) |
-| Explore mutuals and one-way follows. Select a year to inspect follow dates. | Filter by day or creator and revisit saved collections. |
-
-### Find a moment
-
-- **Search** accepts word prefixes, quoted phrases and emoji. Narrow results by date, section, media or links. Open a message result to see the surrounding conversation.
-- **Messages** can include earlier snapshots of the same account. Open conversation details to browse shared files and links or jump to the first message on or after a date.
-- **Archive** plays stories automatically unless reduced motion is enabled. Pause playback, inspect media details or download the original file.
-
-| Shortcut | Action |
-| --- | --- |
-| <kbd>Enter</kbd> / <kbd>Shift</kbd> + <kbd>Enter</kbd> | Next / previous match in a conversation |
-| <kbd>←</kbd> / <kbd>→</kbd> | Previous / next loaded media item |
-| <kbd>Esc</kbd> | Close the media viewer or conversation search |
-
-### Explore your history
-
-- **Insights** charts monthly totals and active hours in local time. Messages include both sides of each conversation. Audience and reach appear when Instagram includes those reports.
-- **Changes** compares shared categories across snapshots. Select an added or missing count to inspect the records.
-- **Profile** groups edits to usernames, bios and other profile fields. **Security** groups logins by platform and maps the last known location offline when coordinates are available. That location is separate from individual logins.
-- **Ads & topics** ranks advertisers by recorded views and includes watch history and off-Meta activity. **Threads** groups posts, replies, likes, saved threads and viewing history when present.
-
-> [!NOTE]
-> A missing record alone cannot confirm a deletion or unfollow. Export settings and username changes affect comparisons. Connections match by username. Messages match by thread directory, time, sender, text, links and attachment names. Repeated identical messages retain their occurrence counts.
-
-## Privacy
-
-Instarchive binds to `127.0.0.1`. The viewer does not contact Instagram or fetch missing media. Opening an external link takes you outside the viewer.
-
-> [!IMPORTANT]
-> Other users or programs on the same computer may be able to access the running server. Stop it after use on shared machines. The index and thumbnail cache contain unencrypted private data. Browser history can contain search terms.
-
-Git ignores `content/`, including exports, `archive.sqlite` and `.cache/`. Keep separate backups of your original exports. You can regenerate the index and thumbnails. Removing an export leaves cached thumbnails behind. Stop the server before deleting the cache.
-
-## Development
-
-The Python importer indexes snapshots in SQLite and uses FTS5 for text search. A loopback HTTP server returns paginated records and local media. The browser uses plain HTML, CSS and JavaScript modules. A failed import leaves the previous index intact.
-
-Node.js is only needed for the Playwright browser tests. Both test suites use generated data in temporary directories.
+Both suites use generated data. Only the browser tests need Node.js.
 
 ```sh
 python3 -m unittest discover -s tests -v
@@ -128,10 +50,6 @@ npx playwright install chromium
 npm test
 ```
 
-Set `CHROME_PATH` to an installed Chrome executable to skip the Chromium download.
+## Credits
 
----
-
-Typeface [Hanken Grotesk](https://github.com/marcologous/hanken-grotesk) · [License](web/LICENSE-hanken-grotesk)<br>
-Icons from [Lucide](https://lucide.dev) · [License](web/LICENSE-lucide)<br>
-Offline map based on Natural Earth land outlines from [world-atlas](https://github.com/topojson/world-atlas) · [License](web/LICENSE-world-atlas)
+[Hanken Grotesk](web/LICENSE-hanken-grotesk) · [Lucide icons](web/LICENSE-lucide) · [World Atlas](web/LICENSE-world-atlas) (Natural Earth)
