@@ -1,4 +1,4 @@
-import { records } from "./sections.js";
+import { records } from "./pages/sections.js";
 import {
   $,
   api,
@@ -12,14 +12,14 @@ import {
   page,
   snapshot,
   state,
-} from "./ui.js";
-import { connections } from "./connections.js";
-import { activity } from "./activity.js";
-import { changes } from "./changes.js";
-import { insights } from "./insights.js";
-import { gallery } from "./gallery.js";
-import { messages } from "./messages.js";
-import { search } from "./find.js";
+} from "./components/ui.js";
+import { connections } from "./pages/connections.js";
+import { activity } from "./pages/activity.js";
+import { changes } from "./pages/changes.js";
+import { insights } from "./pages/insights.js";
+import { gallery } from "./pages/gallery.js";
+import { messages } from "./pages/messages.js";
+import { search } from "./pages/search.js";
 
 const routes = {
   Gallery: "images",
@@ -54,7 +54,7 @@ function setupNavigation() {
   const s = snapshot();
   const accounts = [...new Set(state.catalog.map((a) => a.account))];
   $("#sidebar").innerHTML =
-    `<a class="brand" href="#Gallery"><img src="/mark.svg" alt="" width="28" height="28">Instarchive</a>
+    `<a class="brand" href="#Gallery"><img src="/assets/icons/mark.svg" alt="" width="28" height="28">Instarchive</a>
  <nav aria-label="Main">${sections
    .map(
      ([title, keys]) =>

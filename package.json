@@ -1,6 +1,6 @@
 {
   "name": "instarchive-tests",
   "private": true,
-  "scripts": { "test": "node tests/browser.cjs" },
+  "scripts": { "test": "node tests/browser/run.cjs" },
   "devDependencies": { "playwright": "1.65.1" }
 }

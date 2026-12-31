@@ -1,0 +1,191 @@
+/* Activity */
+#activity-overview {
+  padding-top: 24px;
+}
+.calendar-title,
+.rewind-title,
+.diff-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.calendar-title {
+  justify-content: start;
+  gap: 8px;
+}
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 4px;
+  margin-top: 16px;
+}
+.cal-grid small {
+  padding-bottom: 2px;
+  text-align: center;
+  font-size: 12px;
+}
+.cal-grid button {
+  height: 40px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.cal-grid button:disabled {
+  opacity: 1;
+  font-weight: 400;
+  color: var(--muted);
+}
+.cal-grid .intensity1 {
+  background: var(--ramp1);
+}
+.cal-grid .intensity2 {
+  background: var(--ramp2);
+}
+.cal-grid .intensity3 {
+  background: var(--ramp3);
+}
+.cal-grid .intensity4 {
+  background: var(--ramp4);
+  color: var(--bg);
+}
+.cal-grid .intensity5 {
+  background: var(--ramp5);
+  color: var(--bg);
+}
+.cal-grid button:is(:enabled:hover, [aria-pressed="true"]) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.rewind-title {
+  min-height: 36px;
+}
+.rewind-total {
+  margin: 4px 0 16px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.rewind-total strong {
+  margin-right: 2px;
+  font-size: 36px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  color: var(--fg);
+}
+.sparkbars button {
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+.sparkbars .peak {
+  fill: var(--accent);
+}
+.sparkbars button:disabled {
+  opacity: 0.6;
+}
+.leaders {
+  margin-top: 24px;
+}
+.leaders h2 {
+  margin-bottom: 4px;
+}
+.leaders a {
+  gap: 10px;
+  height: 40px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.leaders a:hover {
+  color: var(--accent);
+}
+.leaders .avatar {
+  width: 24px;
+  font-size: 11px;
+}
+.leaders a span + span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.leaders b {
+  font-weight: 500;
+}
+.leaders a svg {
+  color: var(--muted);
+}
+.action-row {
+  align-items: center;
+  flex-wrap: wrap;
+}
+.action-row > span:first-child,
+.event > span {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--muted);
+  background: var(--wash);
+}
+.action-row > div {
+  min-width: 40%;
+}
+.action-row p {
+  font-size: 14px;
+}
+.collections {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 40px;
+  margin-top: 24px;
+}
+.folder-list {
+  position: sticky;
+  top: 20px;
+  align-self: start;
+  max-height: 75dvh;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.folder-list a {
+  min-height: 36px;
+  padding: 6px 10px;
+  gap: 10px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+.folder-list a:hover {
+  background: var(--wash);
+}
+.folder-list [aria-current] {
+  background: var(--ramp1);
+}
+.folder-list a:focus-visible {
+  outline-offset: -2px;
+}
+.folder-list svg,
+.folder-list b {
+  color: var(--muted);
+}
+.folder-list b {
+  font-weight: 400;
+}
+.folder-list a span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#saved .action-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
+}
+#saved h2 {
+  padding: 6px 0 12px;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}

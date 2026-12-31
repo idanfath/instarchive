@@ -1,0 +1,103 @@
+/* Viewer */
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+dialog {
+  margin: 0;
+  padding: 0;
+  border: none;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  background: #0c0c0d;
+  color: #ededee;
+}
+.lightbox {
+  height: 100%;
+  display: grid;
+  grid-template-rows: 64px minmax(0, 1fr) auto;
+}
+.lightbar,
+.lightbar span,
+.stage {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.lightbar,
+.stage {
+  justify-content: space-between;
+  padding: 0 20px;
+}
+.lightbar {
+  font-size: 14px;
+}
+.lightbar :is(button, a),
+.stage button {
+  justify-content: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+}
+:is(.lightbar, .stage) :is(a, button):enabled:hover,
+.lightbar a:hover {
+  background: #ffffff1c;
+}
+dialog :focus-visible {
+  outline-color: #fff;
+}
+.stage {
+  min-height: 0;
+  gap: 16px;
+}
+.frame {
+  flex: 1;
+  height: 100%;
+  min-width: 0;
+  display: grid;
+  place-items: center;
+  grid-template-rows: minmax(0, 1fr);
+}
+.frame :is(img, video) {
+  max-width: 100%;
+  max-height: 100%;
+  min-height: min(100%, 560px);
+  object-fit: contain;
+  border-radius: 4px;
+}
+dialog footer {
+  max-height: 18vh;
+  padding: 16px 24px 20px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  text-align: center;
+  font-size: 14px;
+}
+#properties {
+  padding-bottom: 8px;
+  font-size: 13px;
+  color: #a6a6ac;
+}
+#story-progress {
+  position: absolute;
+  top: 8px;
+  left: 20px;
+  width: calc(100% - 40px);
+  height: 2px;
+  appearance: none;
+  border: none;
+  border-radius: 1px;
+  overflow: hidden;
+  background: #ffffff33;
+}
+#story-progress::-webkit-progress-bar {
+  background: #ffffff33;
+}
+#story-progress::-webkit-progress-value {
+  background: #fff;
+}
+#story-progress::-moz-progress-bar {
+  background: #fff;
+}

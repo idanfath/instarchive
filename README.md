@@ -52,4 +52,4 @@ npm test
 
 ## Credits
 
-[Hanken Grotesk](web/LICENSE-hanken-grotesk) · [Lucide icons](web/LICENSE-lucide) · [World Atlas](web/LICENSE-world-atlas) (Natural Earth)
+[Hanken Grotesk](web/assets/licenses/LICENSE-hanken-grotesk) · [Lucide icons](web/assets/licenses/LICENSE-lucide) · [World Atlas](web/assets/licenses/LICENSE-world-atlas) (Natural Earth)

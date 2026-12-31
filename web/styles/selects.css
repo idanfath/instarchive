@@ -1,0 +1,92 @@
+/* Native customizable selects, where supported */
+@supports (appearance: base-select) {
+  select,
+  select::picker(select) {
+    appearance: base-select;
+  }
+  select {
+    align-items: center;
+    gap: 10px;
+  }
+  select button {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
+    text-align: left;
+  }
+  selectedcontent {
+    display: block;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  select::picker-icon {
+    content: "";
+    width: 6px;
+    height: 6px;
+    flex: none;
+    margin: 0 2px 3px auto;
+    border: solid var(--muted);
+    border-width: 0 1.5px 1.5px 0;
+    transform: rotate(45deg);
+  }
+  #account::picker-icon,
+  select:disabled::picker-icon {
+    display: none;
+  }
+  select::picker(select) {
+    inset: auto;
+    margin: 4px 0;
+    top: anchor(bottom);
+    right: anchor(right);
+    position-try-fallbacks:
+      flip-block,
+      flip-inline,
+      flip-block flip-inline;
+    min-width: min(200px, 90vw);
+    width: max-content;
+    max-width: min(360px, calc(100vw - 24px));
+    max-height: min(365px, 48dvh);
+    padding: 4px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--raised);
+    box-shadow: var(--shadow);
+  }
+  #account::picker(select) {
+    left: anchor(left);
+    right: auto;
+  }
+  option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    min-height: 36px;
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: 400;
+    line-height: 1.4;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  option::checkmark {
+    order: 1;
+    color: var(--accent);
+  }
+  option:is(:hover, :focus-visible) {
+    background: var(--wash);
+    outline: none;
+  }
+  option:checked {
+    font-weight: 600;
+  }
+  option:focus-visible {
+    outline: 2px solid var(--fg);
+    outline-offset: -2px;
+  }
+}

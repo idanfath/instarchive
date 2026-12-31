@@ -1,0 +1,143 @@
+/* Connections */
+.mutual {
+  --tone: var(--ramp5);
+}
+.fans {
+  --tone: color-mix(in srgb, var(--fg) 48%, var(--bg));
+}
+.outgoing {
+  --tone: var(--ramp2);
+}
+.share [class] {
+  fill: var(--tone);
+}
+.share [data-selected] {
+  fill: var(--accent);
+}
+.segments a {
+  gap: 10px;
+  height: 40px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.segments a:last-child {
+  border: none;
+}
+.segments a:hover {
+  color: var(--accent);
+}
+.segments i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--tone);
+}
+.segments b {
+  margin-left: auto;
+}
+.segments [data-selected] {
+  font-weight: 600;
+}
+.segments [data-selected] i {
+  background: var(--accent);
+}
+.keys {
+  display: flex;
+  gap: 16px;
+  margin: -8px 0 8px;
+}
+.keys span,
+.follow-years > small,
+.rewind-title span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.keys span::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+  background: var(--ramp5);
+}
+.keys span + span::before {
+  background: var(--ramp3);
+}
+.yearbars,
+.sparkbars {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 8px;
+}
+.yearbars {
+  overflow-x: auto;
+  margin-bottom: 8px;
+}
+.yearbars > div {
+  flex: 1;
+  min-width: 32px;
+  max-width: 64px;
+  text-align: center;
+}
+.yearbars > div > div {
+  display: flex;
+  align-items: end;
+  justify-content: center;
+  gap: 2px;
+  height: 88px;
+  border-bottom: 1px solid var(--line-strong);
+}
+.yearbars button {
+  flex: 1;
+  max-width: 18px;
+  height: 100%;
+}
+:is(.yearbars, .sparkbars) svg {
+  stroke: none;
+  fill: var(--ramp5);
+}
+.yearbars button + button svg {
+  fill: var(--ramp3);
+}
+:is(.yearbars, .sparkbars) button:hover svg {
+  fill: var(--accent);
+}
+:is(.yearbars, .sparkbars) small {
+  font-size: 12px;
+}
+.person {
+  align-items: center;
+  padding: 12px 0;
+}
+.person .avatar,
+.record .avatar {
+  width: 36px;
+  font-size: 14px;
+}
+.person small {
+  display: block;
+}
+.relation {
+  font-size: 13px;
+  color: var(--muted);
+}
+.person > a {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  color: var(--muted);
+}
+.person > a:hover {
+  color: var(--fg);
+  background: var(--wash);
+}
+.record.connection {
+  align-items: center;
+}
+.record.connection .out {
+  margin: 0 8px;
+}

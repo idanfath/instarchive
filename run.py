@@ -3,7 +3,7 @@ import sqlite3
 from contextlib import closing
 from pathlib import Path
 
-from archive.index import VERSION, build
+from archive.importer import VERSION, build
 from archive.server import server
 
 

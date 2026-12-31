@@ -5,7 +5,7 @@ import tempfile
 import zlib
 from pathlib import Path
 
-from archive.index import IDENTITY, build
+from archive.importer import IDENTITY, build
 from archive.server import server
 
 
