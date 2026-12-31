@@ -1,5 +1,7 @@
 from collections import Counter
 
+from .snapshots import latest_snapshot
+
 
 def fields(row):
     return {
@@ -25,11 +27,14 @@ def rank_name(kind, title, body):
     )
 
 
-def overview(db, sid, section):
+def overview(db, sid, section, combined=False):
+    target = latest_snapshot(db, sid) if combined else sid
+    where = "combined=? AND combined>0" if combined else "snapshot=?"
+
     def records(group, kind):
         return db.execute(
-            "SELECT title,body,stamp FROM items WHERE snapshot=? AND section=? AND kind=? ORDER BY stamp DESC,id DESC",
-            (sid, group, kind),
+            f"SELECT title,body,stamp FROM items WHERE {where} AND section=? AND kind=? ORDER BY stamp DESC,id DESC",
+            (target, group, kind),
         )
 
     if section == "Account":

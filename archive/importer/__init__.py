@@ -2,6 +2,7 @@ import sqlite3
 import tempfile
 from pathlib import Path
 
+from .combine import combine
 from .records import IDENTITY
 from .schema import INDEXES, SCHEMA
 from .schema import VERSION as VERSION
@@ -16,6 +17,8 @@ def build(content):
         db = sqlite3.connect(target)
         try:
             db.executescript(SCHEMA)
+            snapshot_assets = {}
+            missing_refs = {}
             for folder in sorted(content.iterdir()):
                 if (
                     not folder.is_dir()
@@ -32,7 +35,11 @@ def build(content):
                         f"Expected an extracted Instagram JSON export in {folder.name}"
                     )
                 print(f"Indexing {folder.name}", flush=True)
-                Importer(db, folder).run()
+                importer = Importer(db, folder)
+                importer.run()
+                snapshot_assets[importer.sid] = importer.assets
+                missing_refs.update(importer.missing_refs)
+            combine(db, snapshot_assets, missing_refs)
             db.executescript(INDEXES)
             db.commit()
             print(

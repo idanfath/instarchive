@@ -2,6 +2,7 @@ import {
   $,
   api,
   avatar,
+  day,
   empty,
   esc,
   label,
@@ -9,6 +10,7 @@ import {
   num,
   options,
   page,
+  snapshot,
   state,
 } from "../components/ui.js";
 import { title } from "../components/explore.js";
@@ -224,7 +226,7 @@ function audience(items) {
       items.map((i) => i.title.replace(/^Date Range: /, "")).filter(Boolean),
     ),
   ];
-  return `<section class="audience"><div class="report-date">${esc(ranges.join(" · ") || "Instagram report")}</div>
+  return `<section class="audience"><div class="report-date">${esc(ranges.join(" · ") || "Instagram report")}${state.combined ? ` · Latest snapshot (${day(snapshot().day)})` : ""}</div>
  <div class="overview">${ring}<div class="stats">${stats.map(([fields, k]) => `<div><span>${esc(k.charAt(0) + k.slice(1).toLowerCase())}</span><strong>${formatted(fields[k])}</strong></div>`).join("")}</div></div>
  <div class="patterns">${cities.length ? `<div>${title("Top cities")}${bars(cities, true)}</div>` : ""}${ages.length ? `<div>${title("Follower ages")}${bars(ages, true)}</div>` : ""}</div>
  ${items

@@ -40,8 +40,10 @@ export const options = (list, value) =>
 export const link = (page, args = {}) =>
   "#" + page + "?" + new URLSearchParams(args);
 export const page = $("#page");
-export const state = { catalog: [], counts: [], sid: 0 };
+export const state = { catalog: [], counts: [], sid: 0, combined: false };
 export const snapshot = () => state.catalog.find((s) => s.id === state.sid);
+export const accountSnapshots = (account = snapshot()?.account) =>
+  state.catalog.filter((s) => s.account === account);
 export const older = () =>
   state.catalog.filter(
     (s) =>
@@ -49,6 +51,13 @@ export const older = () =>
       (s.day < snapshot().day ||
         (s.day === snapshot().day && s.id < state.sid)),
   );
+export function olderExport(row) {
+  if (!state.combined || !row?.snapshot || row.snapshot === state.sid)
+    return "";
+  const snap = state.catalog.find((s) => s.id === row.snapshot);
+  if (!snap) return "";
+  return (row.copies > 1 ? "Last in " : "Only in ") + day(snap.day) + " export";
+}
 export const count = (section, kind) =>
   state.counts.find((r) => r.section === section && r.kind === kind)?.total ||
   0;
@@ -61,8 +70,16 @@ export function fail(error) {
     );
 }
 export async function api(route, args = {}) {
+  const params = { sid: state.sid };
+  if (
+    state.combined &&
+    !args.sid &&
+    !args.difference &&
+    !["catalog", "compare", "history"].includes(route)
+  )
+    params.combined = "1";
   const response = await fetch(
-    "/api/" + route + "?" + new URLSearchParams({ sid: state.sid, ...args }),
+    "/api/" + route + "?" + new URLSearchParams({ ...params, ...args }),
     { signal: state.controller.signal },
   );
   if (!response.ok)
@@ -98,7 +115,8 @@ export function rowHTML(r) {
   const jump = r.thread
     ? link("Messages", { thread: r.thread, jump: r.id, source: r.snapshot })
     : "";
-  return `<article class="record"><div><small>${esc(r.chat || label(r.kind))} · ${date(r.stamp)} ${r.stamp ? time(r.stamp) : ""}</small><strong>${esc(heading)}</strong>${r.body ? `<p>${esc(r.body)}</p>` : ""}
+  const origin = olderExport(r);
+  return `<article class="record"><div><small>${esc(r.chat || label(r.kind))} · ${date(r.stamp)} ${r.stamp ? time(r.stamp) : ""}${origin ? ` · <span class="origin">${esc(origin)}</span>` : ""}</small><strong>${esc(heading)}</strong>${r.body ? `<p>${esc(r.body)}</p>` : ""}
  ${links(r)}${jump ? `<a class="out" href="${esc(jump)}">View conversation ${icon("arrow-right", 15)}</a>` : ""}
  </div>${r.media.length ? `<button class="mini" data-open="${r.id}" aria-label="Open media">${asset(r.media[0], true)}</button>` : ""}</article>`;
 }

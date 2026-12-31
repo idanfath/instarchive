@@ -2,7 +2,7 @@ import json
 import time
 from collections import Counter, defaultdict
 
-from .snapshots import rows
+from .snapshots import latest_snapshot, rows
 
 
 def local_times(db, where, *params, group="NULL"):
@@ -17,8 +17,14 @@ def local_times(db, where, *params, group="NULL"):
 
 
 def insights(db, sid, args):
-    params = [sid, args["section"], args["kind"]]
-    scope = "snapshot=? AND section=? AND kind=?"
+    combined = bool(args.get("combined"))
+    target = latest_snapshot(db, sid) if combined else sid
+    params = [target, args["section"], args["kind"]]
+    scope = (
+        "combined=? AND combined>0 AND section=? AND kind=? AND stamp>0"
+        if combined
+        else "snapshot=? AND section=? AND kind=? AND stamp>0"
+    )
     months, hours = defaultdict(int), {}
     for at, total, _ in local_times(db, scope, *params):
         months[at[:2]] += total
@@ -37,14 +43,30 @@ def insights(db, sid, args):
         slots = sum(hours.values(), Counter())
     chats = []
     if args["section"] == "Messages":
-        chats = rows(
-            db,
-            f"""SELECT ranked.thread,ranked.total,c.name FROM (
-        SELECT snapshot,thread,count(*) total FROM items WHERE {scope} AND stamp>0
-        GROUP BY snapshot,thread ORDER BY total DESC,thread LIMIT 5
-        ) ranked JOIN chats c USING(snapshot,thread) ORDER BY ranked.total DESC,ranked.thread""",
-            *params,
-        )
+        if combined:
+            chats = rows(
+                db,
+                f"""WITH meta AS (SELECT c.thread,c.name,
+            row_number() OVER(PARTITION BY c.thread ORDER BY s.day DESC,s.id DESC) AS cn
+            FROM chats c JOIN snapshots s ON s.id=c.snapshot
+            WHERE s.account=(SELECT account FROM snapshots WHERE id=?))
+            SELECT ranked.thread,ranked.total,m.name FROM (
+            SELECT thread,count(*) total FROM items WHERE {scope} AND thread IS NOT NULL
+            GROUP BY thread ORDER BY total DESC,thread LIMIT 5
+            ) ranked JOIN meta m ON m.thread=ranked.thread AND m.cn=1
+            ORDER BY ranked.total DESC,ranked.thread""",
+                target,
+                *params,
+            )
+        else:
+            chats = rows(
+                db,
+                f"""SELECT ranked.thread,ranked.total,c.name FROM (
+            SELECT snapshot,thread,count(*) total FROM items WHERE {scope}
+            GROUP BY snapshot,thread ORDER BY total DESC,thread LIMIT 5
+            ) ranked JOIN chats c USING(snapshot,thread) ORDER BY ranked.total DESC,ranked.thread""",
+                *params,
+            )
     return {
         "months": [
             {"month": f"{y:04}-{m:02}", "total": n}
@@ -62,11 +84,13 @@ def insights(db, sid, args):
     }
 
 
-def activity(db, sid):
+def activity(db, sid, combined=False):
+    sid = latest_snapshot(db, sid) if combined else sid
+    scope = "combined=? AND combined>0" if combined else "snapshot=?"
     days, leaders = defaultdict(int), {}
-    for at, total, _ in local_times(db, "snapshot=? AND section='Activity'", sid):
+    for at, total, _ in local_times(db, scope + " AND section='Activity'", sid):
         days[at[:3]] += total
-    likes = "snapshot=? AND kind='liked_posts' AND creator!=''"
+    likes = scope + " AND kind='liked_posts' AND creator!=''"
     for at, total, user in local_times(db, likes, sid, group="creator"):
         if at[0] not in leaders:
             leaders[at[0]] = Counter()
@@ -80,19 +104,54 @@ def activity(db, sid):
     }
 
 
-def collections(db, sid):
-    groups = []
-    for row in rows(
-        db,
-        """SELECT title,body,links,stamp FROM items WHERE snapshot=? AND section='Activity'
-        AND kind='saved_collections' ORDER BY id""",
-        sid,
-    ):
-        if row["title"] == "Collection":
-            groups.append({"name": row["body"].removeprefix("Name: "), "items": []})
-        else:
-            if not groups:
-                groups.append({"name": "Other saved items", "items": []})
-            row["links"] = json.loads(row["links"])
-            groups[-1]["items"].append(row)
-    return groups
+def collections(db, sid, combined=False):
+    if not combined:
+        groups = []
+        for row in rows(
+            db,
+            """SELECT title,body,links,stamp FROM items WHERE snapshot=? AND section='Activity'
+            AND kind='saved_collections' ORDER BY id""",
+            sid,
+        ):
+            if row["title"] == "Collection":
+                groups.append({"name": row["body"].removeprefix("Name: "), "items": []})
+            else:
+                if not groups:
+                    groups.append({"name": "Other saved items", "items": []})
+                row["links"] = json.loads(row["links"])
+                groups[-1]["items"].append(row)
+        return groups
+    sids = [
+        r[0]
+        for r in db.execute(
+            """SELECT id FROM snapshots
+            WHERE account=(SELECT account FROM snapshots WHERE id=?)
+            ORDER BY day DESC,id DESC""",
+            (sid,),
+        )
+    ]
+    groups = {}
+    seen = set()
+    for snap_id in sids:
+        current = None
+        for row in rows(
+            db,
+            """SELECT title,body,links,stamp,snapshot,identity,copies FROM items
+            WHERE snapshot=? AND section='Activity' AND kind='saved_collections' ORDER BY id""",
+            snap_id,
+        ):
+            if row["title"] == "Collection":
+                name = row["body"].removeprefix("Name: ")
+                current = groups.setdefault(name, {"name": name, "items": []})
+            else:
+                if current is None:
+                    current = groups.setdefault(
+                        "Other saved items", {"name": "Other saved items", "items": []}
+                    )
+                key = (current["name"], row.pop("identity"))
+                if key in seen:
+                    continue
+                seen.add(key)
+                row["links"] = json.loads(row["links"])
+                current["items"].append(row)
+    return list(groups.values())

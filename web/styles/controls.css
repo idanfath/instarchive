@@ -322,3 +322,24 @@ summary::before {
   height: 100%;
   object-fit: cover;
 }
+
+.origin {
+  color: var(--accent);
+  font-weight: 550;
+}
+.lightbar .origin {
+  color: inherit;
+}
+.scope-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--muted);
+  padding-bottom: 14px;
+}
+.scope-note .out {
+  margin: 0 0 0 4px;
+  font-size: 13px;
+}

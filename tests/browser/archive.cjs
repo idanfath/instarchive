@@ -47,7 +47,7 @@ module.exports = async function archive(p, nav, snapshot) {
   await p.click("#theme");
   await p.click('nav a[href="#Insights"]');
   await p.waitForSelector(".trace");
-  assert.equal(await p.locator("#volume strong").innerText(), "2");
+  assert.equal(await p.locator("#volume strong").innerText(), "3");
   assert.equal(await p.locator(".heat button").count(), 84);
   await p.locator(".trace").press("End");
   assert.equal(await p.locator(".trace").getAttribute("aria-valuenow"), "2");
@@ -55,13 +55,14 @@ module.exports = async function archive(p, nav, snapshot) {
   assert.equal(await p.locator(".monthly dd").count(), 2);
   await p.click('[data-metric="stories"]');
   await p.waitForSelector(".patterns .ranks");
-  assert.equal(await p.locator("#volume strong").innerText(), "12");
-  assert.equal(await p.locator(".trace").getAttribute("aria-valuemax"), "1");
+  assert.equal(await p.locator("#volume strong").innerText(), "13");
+  assert.equal(await p.locator(".trace").getAttribute("aria-valuemax"), "2");
   assert.equal(await p.locator("#analysis .tabs").count(), 0);
   await p.goBack();
   await p.waitForSelector(".ranking");
   await p.click('nav a[href="#Connections"]');
   await p.waitForSelector(".person");
+  assert.match(await p.innerText(".scope-note"), /latest snapshot/i);
   assert.deepEqual(await p.locator(".segments b").allInnerTexts(), [
     "3",
     "4",
@@ -94,6 +95,9 @@ module.exports = async function archive(p, nav, snapshot) {
   await p.click('.tabs a[href*="collections"]');
   await p.waitForSelector("#saved");
   assert.equal(await p.locator("#saved h2").innerText(), "Trail ideas");
+  assert.equal(await p.locator("#saved .action-row").count(), 2);
+  await p.locator("#saved .origin").scrollIntoViewIfNeeded();
+  assert.match(await p.innerText("#saved .origin"), /Only in 14 Jan 2026 export/);
   await p.click('nav a[href="#Changes"]');
   assert.ok(await nav.evaluate((el) => el.isConnected));
   assert.ok(await snapshot.evaluate((el) => el.isConnected));
@@ -106,6 +110,6 @@ module.exports = async function archive(p, nav, snapshot) {
   assert.match(await p.locator(".target").innerText(), /Sunrise/);
   await p.reload();
   await p.waitForSelector(".target");
-  await p.selectOption("#snapshot", { index: 0 });
+  await p.selectOption("#snapshot", "combined");
   await p.waitForSelector(".tile");
 };

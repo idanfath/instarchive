@@ -1,5 +1,6 @@
 import {
   $,
+  accountSnapshots,
   api,
   avatar,
   asset,
@@ -11,7 +12,9 @@ import {
   link,
   links,
   num,
+  olderExport,
   snapshot,
+  state,
   time,
   pager,
 } from "../components/ui.js";
@@ -21,11 +24,11 @@ import { markActive, mountInbox } from "../components/inbox.js";
 
 const inboxes = new WeakMap();
 export async function messages(args) {
-  const merge = args.merge || "";
+  const merge = state.combined ? "" : args.merge || "";
   const address = (args) => esc(link("Messages", { merge, ...args }));
   const existing = $(".inbox");
   const inbox = inboxes.get(existing);
-  const reuse = inbox?.merge === merge;
+  const reuse = inbox?.merge === merge && inbox?.combined === state.combined;
   const chats = reuse ? inbox.chats : await api("chats", { merge });
   const active = chats.find((c) => c.thread === args.thread);
   const thread = active?.thread;
@@ -39,7 +42,7 @@ export async function messages(args) {
     : null;
   if (!reuse) {
     mountInbox(chats, merge, address);
-    inboxes.set($(".inbox"), { chats, merge });
+    inboxes.set($(".inbox"), { chats, merge, combined: state.combined });
   }
   const element = $(".inbox");
   element.classList.toggle("reading", Boolean(active));
@@ -168,17 +171,25 @@ export async function messages(args) {
   let match = 0,
     total = 0,
     query = args.q || "";
+  const own = state.combined
+    ? accountSnapshots().flatMap((s) => [s.account, s.name])
+    : [snapshot().account, snapshot().name];
+  function messageOrigin(m) {
+    if (state.combined) return olderExport(m);
+    return m.snapshot !== snapshot().id ? "Earlier export" : "";
+  }
   function message(m, prior, jump) {
-    const mine = [snapshot().account, snapshot().name]
-      .filter(Boolean)
-      .includes(m.title);
-
+    const mine = own.filter(Boolean).includes(m.title);
+    const origin = messageOrigin(m);
     const divider = !prior || date(prior.stamp) !== date(m.stamp);
     const grouped =
-      !divider && prior.title === m.title && m.stamp - prior.stamp < 300000;
+      !divider &&
+      prior.title === m.title &&
+      m.stamp - prior.stamp < 300000 &&
+      origin === messageOrigin(prior);
     return (
       (divider ? `<div class="divider">${date(m.stamp)}</div>` : "") +
-      `<div class="message ${grouped ? "grouped" : ""} ${mine ? "mine" : ""} ${m.id === +jump ? "target" : ""}" id="m${m.id}" title="${time(m.stamp)}"><small>${esc(m.title)} · ${time(m.stamp)}${m.snapshot !== snapshot().id ? " · Earlier export" : ""}</small>
+      `<div class="message ${grouped ? "grouped" : ""} ${mine ? "mine" : ""} ${m.id === +jump ? "target" : ""}" id="m${m.id}" title="${time(m.stamp)}"><small>${esc(m.title)} · ${time(m.stamp)}${origin ? ` · <span class="origin">${esc(origin)}</span>` : ""}</small>
  ${m.media.map((a, i) => (a.type === "image" ? `<button data-open="${m.id}" data-slide="${i}" aria-label="Open photo">${asset(a)}</button>` : asset(a))).join("")}
  ${m.body || m.links.length || !m.media.length ? `<div class="bubble">${highlight(m.body || (!m.links.length ? "No content in export" : ""), query)}${links(m)}</div>` : ""}
  ${m.reactions?.length ? `<div class="reactions">${m.reactions.map((r) => `<span title="${esc(r.actor)}" aria-label="${esc(r.actor)} reacted ${esc(r.emoji)}">${esc(r.emoji || "♡")}</span>`).join("")}</div>` : ""}</div>`

@@ -3,6 +3,8 @@ const assert = require("node:assert/strict");
 const { spawn } = require("node:child_process");
 const { once } = require("node:events");
 const { createInterface } = require("node:readline");
+const combined = require("./combined.cjs");
+const singleSnapshot = require("./singleSnapshot.cjs");
 const archive = require("./archive.cjs");
 const messages = require("./messages.cjs");
 const search = require("./search.cjs");
@@ -36,7 +38,7 @@ async function test() {
     p.on("request", (r) => requests.push(new URL(r.url()).pathname));
     await p.goto(url);
     await p.waitForSelector(".tile");
-    assert.equal(await p.locator(".tile").count(), 12);
+    await combined(p);
     const nav = await p.locator("nav").elementHandle();
     const snapshot = await p.locator("#snapshot").elementHandle();
     await archive(p, nav, snapshot);
@@ -44,6 +46,7 @@ async function test() {
     await search(p);
     await pagination(p);
     assert.deepEqual(errors, []);
+    await singleSnapshot(browser);
     console.log("Browser checks passed");
   } finally {
     await browser?.close();

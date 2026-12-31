@@ -6,12 +6,14 @@ import {
   options,
   asset,
   date,
+  day,
   num,
   count,
   link,
   esc,
   empty,
   fail,
+  olderExport,
   state,
 } from "../components/ui.js";
 import { bindViewer } from "../components/viewer.js";
@@ -172,9 +174,13 @@ export async function gallery(args) {
         previous = title;
       }
       const a = row.media[0];
+      const origin = olderExport(row);
+      const snap = origin
+        ? state.catalog.find((s) => s.id === row.snapshot)
+        : null;
       target.lastElementChild.lastElementChild.insertAdjacentHTML(
         "beforeend",
-        `<button class="tile" data-open="${row.id}" aria-label="View ${date(row.stamp)}"><span class="frame-image">${asset(a, true)}</span><span class="tiledate">${date(row.stamp, { day: "numeric", month: "short" })}${row.media.length > 1 ? icon("layers", 14) : a?.type === "video" ? icon("play", 14) : ""}</span></button>`,
+        `<button class="tile" data-open="${row.id}" aria-label="View ${date(row.stamp)}${origin ? ", " + origin : ""}"><span class="frame-image">${asset(a, true)}${snap ? `<span class="tileorigin" title="${esc(origin)}">${icon("history", 12)}${esc(day(snap.day))}</span>` : ""}</span><span class="tiledate">${date(row.stamp, { day: "numeric", month: "short" })}${row.media.length > 1 ? icon("layers", 14) : a?.type === "video" ? icon("play", 14) : ""}</span></button>`,
       );
     }
     bindViewer(all);

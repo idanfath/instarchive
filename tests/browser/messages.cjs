@@ -2,8 +2,8 @@ const assert = require("node:assert/strict");
 
 module.exports = async function messages(p, requests) {
   await p.click('nav a[href="#Messages"]');
-  await p.getByText("Include earlier messages").click();
-  await p.getByText("Show this snapshot only").waitFor();
+  await p.waitForSelector(".chat");
+  assert.equal(await p.getByText("Include earlier messages").count(), 0);
   await p.fill("#filter", "Nar");
   const people = await p.locator("#people").elementHandle();
   const chat = await p.locator(".chat").first().elementHandle();
@@ -11,6 +11,7 @@ module.exports = async function messages(p, requests) {
   await chat.click();
   await p.waitForSelector(".message");
   assert.equal(await p.locator(".message").count(), 3);
+  assert.match(await p.innerText(".message .origin"), /Only in 14 Jan 2026 export/);
   assert.ok(await people.evaluate((el) => el.isConnected));
   assert.ok(await chat.evaluate((el) => el.isConnected));
   assert.equal(await p.inputValue("#filter"), "Nar");

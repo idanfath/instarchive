@@ -163,3 +163,8 @@ def creator(title, body):
         if re.fullmatch(r"[a-zA-Z0-9._]+", title)
         else ""
     )
+
+
+def thread_key(thread):
+    match = re.search(r"_(\d+)$", thread or "")
+    return match[1] if match else thread

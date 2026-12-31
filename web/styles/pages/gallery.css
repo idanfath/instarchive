@@ -47,6 +47,7 @@
   text-align: left;
 }
 .frame-image {
+  position: relative;
   display: grid;
   aspect-ratio: 1;
   overflow: hidden;
@@ -134,4 +135,24 @@
   align-items: center;
   gap: 4px;
   color: #fff;
+}
+
+.tileorigin {
+  position: absolute;
+  bottom: 8px;
+  left: 8px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 99px;
+  background: #0009;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 550;
+  max-width: calc(100% - 16px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

@@ -1,5 +1,6 @@
 import {
   $,
+  accountSnapshots,
   api,
   asset,
   avatar,
@@ -13,9 +14,11 @@ import {
   link,
   links,
   num,
+  olderExport,
   page,
   rowHTML,
   snapshot,
+  state,
   time,
 } from "../components/ui.js";
 import { byKind, controls, href, showRows, title } from "../components/explore.js";
@@ -66,6 +69,13 @@ function values(r) {
 }
 function profile(data) {
   const s = snapshot();
+  const snaps = accountSnapshots();
+  const meta = state.combined
+    ? `Combined from ${snaps.length} snapshots (${day(snaps.at(-1).day)} – ${day(s.day)})`
+    : `Snapshot from ${day(s.day)}`;
+  const details = state.combined
+    ? snaps.map((a) => `${esc(a.folder)} (${day(a.day)})`).join(" · ")
+    : `${esc(s.folder)} · Date from ${esc(s.source)} · ${num(s.files)} JSON files · ${num(s.missing)} unavailable media references`;
   return `<div class="identity">${avatar(s.account)}<div><h2>@${esc(s.account)}</h2>
  <div class="totals">${[
    ["Gallery", "posts"],
@@ -78,8 +88,8 @@ function profile(data) {
    )
    .join("")}</div>
  <strong>${esc(s.name)}</strong><p>${esc(s.bio)}</p>
- <small>${data.joined ? "Joined " + date(data.joined) + " · " : ""}Snapshot from ${day(s.day)}</small></div></div>
- <details class="snapshot-info"><summary>Snapshot details</summary>${esc(s.folder)} · Date from ${esc(s.source)} · ${num(s.files)} JSON files · ${num(s.missing)} unavailable media references</details>`;
+ <small>${data.joined ? "Joined " + date(data.joined) + " · " : ""}${meta}</small></div></div>
+ <details class="snapshot-info"><summary>Snapshot details</summary>${details}</details>`;
 }
 function ranks(list, route) {
   return list
@@ -161,7 +171,8 @@ function threadRow(r) {
     : f.author || f.username || r.title || label(r.kind);
   const reply = f["in reply to username"];
   const action = shortcuts.Threads.find(([k]) => k === r.kind);
-  return `<article class="post">${avatar(name)}<div><header><strong>${esc(name)}</strong><small>${date(r.stamp)}</small></header>
+  const origin = olderExport(r);
+  return `<article class="post">${avatar(name)}<div><header><strong>${esc(name)}</strong><small>${date(r.stamp)}${origin ? ` · <span class="origin">${esc(origin)}</span>` : ""}</small></header>
  ${reply ? `<small>${icon("reply", 14)} Replying to @${esc(reply)}</small>` : ""}
  <p>${esc(mine ? r.title : r.body.replace(/^timestamp: .+$/gm, "").trim())}</p>
  ${r.media.length ? `<button data-open="${r.id}" aria-label="Open media">${asset(r.media[0], true)}</button>` : ""}
@@ -178,8 +189,9 @@ function timeline(r) {
   const name = change
     ? f.changed || r.title
     : label(r.kind) + (platform ? " · " + platform : "");
-  return `<article class="event"><span>${icon(change ? "pencil" : action[2], 17)}</span><div><small>${date(r.stamp)} ${r.stamp ? time(r.stamp) : ""}</small><strong>${esc(name)}</strong>
- ${change ? `<p>${esc(r.body.split("New Value: ").slice(1).join("New Value: ") || "—")}</p>` : ""}
+  const origin = olderExport(r);
+  return `<article class="event"><span>${icon(change ? "pencil" : action[2], 17)}</span><div><small>${date(r.stamp)} ${r.stamp ? time(r.stamp) : ""}${origin ? ` · <span class="origin">${esc(origin)}</span>` : ""}</small><strong>${esc(name)}</strong>
+ ${change ? `<p>${esc(f["new value"] || "—")}</p>` : ""}
  <details><summary>Record details</summary>${esc(r.title + "\n" + r.body)} ${links(r)}</details></div></article>`;
 }
 function adRow(r) {
@@ -187,7 +199,8 @@ function adRow(r) {
   const name = f.username || f.name || f["advertiser name"] || f.title;
   if (!name || r.media.length) return rowHTML(r);
   const action = shortcuts.Ads.find(([k]) => k === r.kind);
-  return `<article class="ad-row">${avatar(name)}<div><strong>${esc(name)}</strong><small>${esc(action?.[1] || label(r.kind))} ${r.stamp ? " · " + date(r.stamp) : ""}</small><details><summary>Details</summary>${esc(r.title + "\n" + r.body)}</details></div>${links(r)}</article>`;
+  const origin = olderExport(r);
+  return `<article class="ad-row">${avatar(name)}<div><strong>${esc(name)}</strong><small>${esc(action?.[1] || label(r.kind))} ${r.stamp ? " · " + date(r.stamp) : ""}${origin ? ` · <span class="origin">${esc(origin)}</span>` : ""}</small><details><summary>Details</summary>${esc(r.title + "\n" + r.body)}</details></div>${links(r)}</article>`;
 }
 export async function records(route, args) {
   const groups = byKind(route);

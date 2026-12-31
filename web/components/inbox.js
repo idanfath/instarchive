@@ -1,4 +1,4 @@
-import { $, api, avatar, date, empty, esc, fail, icon, num, older, page } from "./ui.js";
+import { $, api, avatar, date, empty, esc, fail, icon, num, older, page, state } from "./ui.js";
 import { delayed, matches } from "./search.js";
 
 export function markActive() {
@@ -14,7 +14,7 @@ export function mountInbox(chats, merge, address) {
  <div class="chattools">
  <label class="find">${icon("search", 16)}<input type="search" placeholder="Chats and messages" aria-label="Find a chat" id="filter"></label>
  <div class="pills"><button id="all" class="on">All ${num(chats.length)}</button><button id="requests">Requests</button></div>
- ${older().length ? `<a class="out" href="${address({ merge: merge ? "" : "1" })}">${merge ? "Show this snapshot only" : "Include earlier messages"}</a>` : ""}
+ ${!state.combined && older().length ? `<a class="out" href="${address({ merge: merge ? "" : "1" })}">${merge ? "Show this snapshot only" : "Include earlier messages"}</a>` : ""}
  </div><div id="people"></div><div id="inbox-results" hidden></div></div><div id="thread"></div></section>`;
   const people = $("#people");
   people.innerHTML =

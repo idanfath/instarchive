@@ -9,6 +9,7 @@ import {
   label,
   link,
   num,
+  olderExport,
   options,
   page,
   pager,
@@ -26,7 +27,8 @@ function result(m, q) {
     : "";
   const media = m.media.find((a) => a.id);
   const slide = m.media.indexOf(media);
-  return `<article class="found"><div><small>${highlight(m.chat || label(m.kind), q)} · ${date(m.stamp)} ${m.stamp ? time(m.stamp) : ""}</small><strong>${highlight(head, q)}</strong><p>${highlight(m.body, q)}</p>
+  const origin = olderExport(m);
+  return `<article class="found"><div><small>${highlight(m.chat || label(m.kind), q)} · ${date(m.stamp)} ${m.stamp ? time(m.stamp) : ""}${origin ? ` · <span class="origin">${esc(origin)}</span>` : ""}</small><strong>${highlight(head, q)}</strong><p>${highlight(m.body, q)}</p>
  ${go ? `<a class="out" href="${go}">View conversation ${icon("arrow-right", 15)}</a>` : ""}
  ${m.links[0] ? `<a class="out" href="${esc(m.links[0])}" target="_blank" rel="noreferrer">Open link ${icon("arrow-up-right", 15)}</a>` : ""}</div>
  ${media ? `<button class="mini" aria-label="Preview media" data-open="${m.id}" data-slide="${slide}">${media.type === "audio" ? icon("audio-lines") : asset(media, true)}</button>` : ""}</article>`;

@@ -10,7 +10,27 @@ def catalog(db):
     )
 
 
-def section_counts(db, sid):
+def latest_snapshot(db, sid):
+    row = db.execute(
+        """SELECT id FROM snapshots
+        WHERE account=(SELECT account FROM snapshots WHERE id=?)
+        ORDER BY day DESC,id DESC LIMIT 1""",
+        (sid,),
+    ).fetchone()
+    if not row:
+        raise ValueError("Unknown snapshot")
+    return row[0]
+
+
+def section_counts(db, sid, combined=False):
+    if combined:
+        cid = latest_snapshot(db, sid)
+        return rows(
+            db,
+            """SELECT section,kind,count(*) total FROM items
+            WHERE combined=? AND combined>0 GROUP BY section,kind ORDER BY total DESC""",
+            cid,
+        )
     return rows(
         db,
         "SELECT section,kind,sum(count) total FROM files WHERE snapshot=? GROUP BY section,kind ORDER BY total DESC",

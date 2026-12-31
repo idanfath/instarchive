@@ -35,6 +35,8 @@ Open the URL printed in the terminal. Press Ctrl+C to stop the server.
 
 Use `python3 run.py` next time. Rebuild after adding or removing exports. To keep exports elsewhere, pass `--content /path/to/exports`.
 
+With multiple exports for one account, choose **Combined** in the snapshot menu or pick a date. The viewer remembers your choice. Combined removes duplicates and looks for missing media in older exports. Connections and audience reports use the latest snapshot.
+
 Optional tools include FFmpeg for video thumbnails and ImageMagick with HEIC support for HEIC previews.
 
 > **Privacy** — The server listens on `127.0.0.1`. Other users on the same machine may be able to access it while it runs. Git ignores `content/`, but the index and cached thumbnails are unencrypted. Removing an export leaves its thumbnails in `content/.cache/`.

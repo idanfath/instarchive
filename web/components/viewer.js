@@ -1,4 +1,4 @@
-import { $, asset, date, esc, icon, label, page, time } from "./ui.js";
+import { $, asset, date, esc, icon, label, olderExport, page, time } from "./ui.js";
 
 const viewer = $("#viewer");
 let records = [],
@@ -10,9 +10,10 @@ function paint() {
   const row = records[index],
     a = row.media[slide];
   const story = row.section === "Gallery" && row.kind === "stories";
+  const origin = olderExport(row);
   viewer.innerHTML = `<div class="lightbox">
   ${story ? '<progress id="story-progress" max="1" value="0" aria-label="Story progress"></progress>' : ""}
- <div class="lightbar"><span>${date(row.stamp)} · ${time(row.stamp)}</span><span>${story ? '<button id="playback" aria-label="Pause story"></button>' : ""}<button id="metadata" aria-label="Media details" aria-expanded="false">${icon("info")}</button>${a?.id ? `<a href="/original/${a.id}" aria-label="Download original" download>${icon("download")}</a>` : ""}<button aria-label="Close viewer" data-action="close">${icon("x", 25)}</button></span></div>
+ <div class="lightbar"><span>${date(row.stamp)} · ${time(row.stamp)}${origin ? ` · <span class="origin">${esc(origin)}</span>` : ""}</span><span>${story ? '<button id="playback" aria-label="Pause story"></button>' : ""}<button id="metadata" aria-label="Media details" aria-expanded="false">${icon("info")}</button>${a?.id ? `<a href="/original/${a.id}" aria-label="Download original" download>${icon("download")}</a>` : ""}<button aria-label="Close viewer" data-action="close">${icon("x", 25)}</button></span></div>
  <div class="stage"><button aria-label="Previous" data-action="prev" ${!index && !slide ? "disabled" : ""}>${icon("chevron-left", 28)}</button>
  <div class="frame">${asset(a)}</div>
  <button aria-label="Next" data-action="next" ${index === records.length - 1 && slide === row.media.length - 1 ? "disabled" : ""}>${icon("chevron-right", 28)}</button></div>
@@ -31,6 +32,7 @@ function paint() {
         : null,
       date(row.stamp),
       time(row.stamp),
+      origin || null,
     ]
       .filter(Boolean)
       .join(" · ");

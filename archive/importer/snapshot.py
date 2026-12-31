@@ -15,6 +15,7 @@ from .records import (
     read,
     records,
     section_for,
+    thread_key,
 )
 
 
@@ -23,6 +24,7 @@ class Importer:
         self.db = db
         self.folder = folder
         self.assets = {}
+        self.missing_refs = {}
         self.seen = Counter()
         profile = read(folder / IDENTITY)["profile_user"][0]["string_map_data"]
 
@@ -65,11 +67,47 @@ class Importer:
         return result
 
     def add(self, section, kind, stamp, title, body, links, paths, thread=None):
-        media = [self.asset(p) for p in paths if p]
+        paths = [p for p in paths if p]
+        media = [self.asset(p) for p in paths]
         if section == "Connections":
             key = (section, kind, title.casefold())
         elif section == "Gallery" and paths:
             key = (section, kind, stamp, Path(paths[0]).stem)
+        elif section == "Messages":
+            key = (section, kind, thread_key(thread), stamp, title)
+        elif section == "Account" and kind == "profile_changes":
+            key = (section, kind, stamp, title.casefold(), body.casefold())
+        elif (
+            section == "Activity"
+            and stamp
+            and kind
+            in (
+                "story_likes",
+                "polls",
+                "quizzes",
+                "emoji_sliders",
+            )
+        ):
+            who = creator(title, body)
+            key = (
+                (section, kind, stamp, who)
+                if who
+                else (section, kind, stamp, title, body)
+            )
+        elif (
+            section == "Activity"
+            and stamp
+            and links
+            and kind
+            in (
+                "liked_posts",
+                "saved_posts",
+                "reposts",
+                "link_history",
+                "saved_music",
+            )
+        ):
+            key = (section, kind, stamp, links[0])
         else:
             key = (
                 section,
@@ -79,7 +117,7 @@ class Importer:
                 title,
                 body,
                 links,
-                [Path(p).name for p in paths if p],
+                [Path(p).name for p in paths],
             )
         digest = fingerprint(key)
         self.seen[digest] += 1
@@ -89,8 +127,8 @@ class Importer:
             ).digest(),
             signed=True,
         )
-        return self.db.execute(
-            "INSERT INTO items VALUES(NULL,?,?,?,?,?,?,?,?,?,?,?,NULL)",
+        item_id = self.db.execute(
+            "INSERT INTO items VALUES(NULL,?,?,?,?,?,?,?,?,?,?,?,NULL,0,1)",
             (
                 self.sid,
                 section,
@@ -105,6 +143,15 @@ class Importer:
                 creator(title, body) if section == "Activity" else None,
             ),
         ).lastrowid
+        missing = [
+            (idx, uri)
+            for idx, (entry, uri) in enumerate(zip(media, paths))
+            if entry["type"] == "missing"
+            and not uri.startswith(("http://", "https://"))
+        ]
+        if missing:
+            self.missing_refs[item_id] = missing
+        return item_id
 
     def messages(self, path, data):
         thread = path.parent.name
