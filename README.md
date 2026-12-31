@@ -1,23 +1,34 @@
-# Instarchive
-
-Browse your Instagram JSON exports offline. Search old chats, replay stories, and compare exports from the same account. Everything runs locally with Python, SQLite, and plain JavaScript.
-
-![Message activity and top conversations in Instarchive](docs/screenshots/insights.png)
+<div align="center">
+  <img src="web/assets/icons/mark.svg" width="76" height="76" alt="">
+  <h1>Instarchive</h1>
+  <p>
+    <strong>An offline viewer for your Instagram exports.</strong><br>
+    Search old chats, replay stories, and see what changed between downloads.
+  </p>
+  <p>
+    <a href="#quick-start">Quick start</a> ·
+    <a href="#import-your-data">Import your data</a> ·
+    <a href="#snapshots">Snapshots</a> ·
+    <a href="#privacy">Privacy</a> ·
+    <a href="#tests">Tests</a>
+  </p>
+  <img src="docs/screenshots/insights.png" width="900" alt="Monthly message volume, busiest hours, and top conversations in Instarchive">
+</div>
 
 <details>
-<summary>More screenshots (demo data)</summary>
+<summary>More screenshots from the demo</summary>
 
 | Archive | Messages |
 | --- | --- |
-| ![Stories by month](docs/screenshots/archive.png) | ![Search within a chat](docs/screenshots/messages.png) |
+| ![Stories grouped by month](docs/screenshots/archive.png) | ![A search match in a conversation](docs/screenshots/messages.png) |
 | **Connections** | **Activity** |
-| ![Mutual follows](docs/screenshots/connections.png) | ![Activity by day](docs/screenshots/activity.png) |
+| ![Mutual follows and follow dates](docs/screenshots/connections.png) | ![Activity calendar and most liked creators](docs/screenshots/activity.png) |
 
 </details>
 
 ## Quick start
 
-Requires Python 3.11+ with SQLite FTS5. Try the demo with two fictional exports in a temporary folder.
+You'll need **Python 3.11+** with SQLite FTS5. The demo creates two fictional Instagram exports in a temporary folder.
 
 ```sh
 git clone https://github.com/idanfath/instarchive.git
@@ -27,19 +38,30 @@ python3 demo.py
 
 Open the URL printed in the terminal. Press Ctrl+C to stop the server.
 
-## Use your own data
+## Import your data
 
-1. Download your Instagram data in **JSON** format. Include media for photos, stories, and videos.
-2. Extract each export into its own folder under `content/`. If Instagram splits one export across several ZIPs, extract them into the same folder.
-3. Run `python3 run.py --rebuild` and open [localhost:8000](http://127.0.0.1:8000).
+1. Download your Instagram data in **JSON** format. Include media if you want to browse photos, stories, and videos.
+2. Extract each export into its own folder under `content/`. If one export spans several ZIP files, extract them into the same folder.
+3. Run `python3 run.py --rebuild` and open [Instarchive](http://127.0.0.1:8000).
 
-Use `python3 run.py` next time. Rebuild after adding or removing exports. To keep exports elsewhere, pass `--content /path/to/exports`.
+Next time, run `python3 run.py`. Use `--rebuild` after adding or removing exports, or `--content /path/to/exports` to read them from another folder.
 
-With multiple exports for one account, choose **Combined** in the snapshot menu or pick a date. The viewer remembers your choice. Combined removes duplicates and looks for missing media in older exports. Connections and audience reports use the latest snapshot.
+For video thumbnails, install FFmpeg. For HEIC previews, install ImageMagick with HEIC support.
 
-Optional tools include FFmpeg for video thumbnails and ImageMagick with HEIC support for HEIC previews.
+## Snapshots
 
-> **Privacy** — The server listens on `127.0.0.1`. Other users on the same machine may be able to access it while it runs. Git ignores `content/`, but the index and cached thumbnails are unencrypted. Removing an export leaves its thumbnails in `content/.cache/`.
+Each download is a snapshot of your account. If you have several, the **Snapshot** menu lets you switch between two views.
+
+- **Combined** shows records from all your exports, removes duplicates, and looks for missing media in older downloads. Connections and audience reports use the latest snapshot.
+- **A specific date** shows just that export. In Messages, you can still include earlier chats.
+
+Instarchive remembers your choice. Open **Changes** to see which records appeared or went missing between exports.
+
+## Privacy
+
+Instarchive runs on `127.0.0.1` without an Instagram login. Other users on the same computer may be able to access the viewer while it's running.
+
+Git ignores `content/`. The local index and thumbnails are unencrypted. Removing an export leaves its thumbnails in `content/.cache/`.
 
 ## Tests
 
@@ -52,6 +74,6 @@ npx playwright install chromium
 npm test
 ```
 
-## Credits
+---
 
 [Hanken Grotesk](web/assets/licenses/LICENSE-hanken-grotesk) · [Lucide icons](web/assets/licenses/LICENSE-lucide) · [World Atlas](web/assets/licenses/LICENSE-world-atlas) (Natural Earth)
